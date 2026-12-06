@@ -46,25 +46,26 @@ function setChild(parent: Element, tag: string, value: string | null, after: Ele
  * Falls back to spelling the nearest semitone and adding the leftover fraction back as alter.
  * Returns null (leave the pitch as written) if even that cannot be spelled.
  */
-function transposeSafely(p: Pitch, plan: Plan, onQuarterTone: () => void): Pitch | null {
+function transposeSafely(p: Pitch, plan: Plan, onQuarterTone: (rewritten: boolean) => void): Pitch | null {
   try {
     return transposePitch(p, plan.interval, plan.fifths);
-  } catch (e) {
-    if (Number.isInteger(p.alter)) throw e;
-    onQuarterTone();
+  } catch {
+    let r: Pitch | null = null;
     try {
       const m = midi(p) + plan.interval.semis;
       const q = spellMidi(Math.round(m), plan.fifths);
       const alter = q.alter + (m - Math.round(m));
-      return Math.abs(alter) <= 2 ? { ...q, alter } : null;
+      if (Math.abs(alter) <= 2) r = { ...q, alter };
     } catch {
-      return null;
+      r = null;
     }
+    onQuarterTone(r !== null);
+    return r;
   }
 }
 
 /** Move a step/alter pair (note pitch or chord-symbol root/bass) and write it back. */
-function movePitchElements(parent: Element, stepTag: string, alterTag: string, octaveTag: string | null, plan: Plan, onQuarterTone: () => void): void {
+function movePitchElements(parent: Element, stepTag: string, alterTag: string, octaveTag: string | null, plan: Plan, onQuarterTone: (rewritten: boolean) => void): void {
   const stepEl = kid(parent, stepTag);
   if (!stepEl) return;
   const step = STEPS.indexOf((stepEl.textContent ?? '').trim().toUpperCase());
@@ -155,8 +156,8 @@ export function transposePart(part: Document, o: TransposeOptions): TransposeRes
 
     for (const measure of kids(partEl, 'measure')) {
       const mNum = measure.getAttribute('number') ?? '?';
-      const quarterTone = () => {
-        const w = `Measure ${mNum}: quarter-tone note left as written — check this part.`;
+      const quarterTone = (what: 'note' | 'chord symbol') => (rewritten: boolean) => {
+        const w = `Measure ${mNum}: quarter-tone ${what} ${rewritten ? 'rewritten' : 'left as written'} — check this part.`;
         if (!warnings.includes(w)) warnings.push(w);
       };
       for (const el of Array.from(measure.children)) {
@@ -202,11 +203,11 @@ export function transposePart(part: Document, o: TransposeOptions): TransposeRes
           }
         } else if (el.nodeName === 'note') {
           const pitch = kid(el, 'pitch');
-          if (pitch) movePitchElements(pitch, 'step', 'alter', 'octave', planFor(staffOf(el)), quarterTone);
+          if (pitch) movePitchElements(pitch, 'step', 'alter', 'octave', planFor(staffOf(el)), quarterTone('note'));
         } else if (el.nodeName === 'harmony') {
           const plan = planFor(staffOf(el));
-          for (const root of kids(el, 'root')) movePitchElements(root, 'root-step', 'root-alter', null, plan, quarterTone);
-          for (const bass of kids(el, 'bass')) movePitchElements(bass, 'bass-step', 'bass-alter', null, plan, quarterTone);
+          for (const root of kids(el, 'root')) movePitchElements(root, 'root-step', 'root-alter', null, plan, quarterTone('chord symbol'));
+          for (const bass of kids(el, 'bass')) movePitchElements(bass, 'bass-step', 'bass-alter', null, plan, quarterTone('chord symbol'));
         }
       }
     }

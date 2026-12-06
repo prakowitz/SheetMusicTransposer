@@ -144,7 +144,25 @@ test('a quarter-tone note never throws: transposed where possible, with a warnin
   expect(p.querySelector('alter')!.textContent).toBe('0.5');
   expect(p.querySelector('octave')!.textContent).toBe('5');
   expect(notes(r.doc)[1]).toBe('G5');
+  expect(r.warnings).toEqual(['Measure 1: quarter-tone note rewritten — check this part.']);
+});
+
+test('a quarter-tone note that cannot be spelled at all is left as written, and says so', async () => {
+  const d = inline('<key><fifths>0</fifths></key>', '<note><pitch><step>B</step><alter>1e400</alter><octave>4</octave></pitch><duration>4</duration></note>');
+  let r!: ReturnType<typeof transposePart>;
+  expect(() => { r = transposePart(d, opts); }).not.toThrow();
+  expect(r.doc.querySelector('note > pitch > step')!.textContent).toBe('B');
+  expect(r.doc.querySelector('note > pitch > alter')!.textContent).toBe('1e400');
   expect(r.warnings).toEqual(['Measure 1: quarter-tone note left as written — check this part.']);
+});
+
+test('a quarter-tone chord symbol is rewritten with its own warning', async () => {
+  const d = inline('<key><fifths>0</fifths></key>',
+    '<harmony><root><root-step>B</root-step><root-alter>1.5</root-alter></root><kind>major</kind></harmony>' + n('C', 5));
+  const r = transposePart(d, opts);
+  expect(text(r.doc, 'root-step')).toBe('G');
+  expect(text(r.doc, 'root-alter')).toBe('0.5');
+  expect(r.warnings).toEqual(['Measure 1: quarter-tone chord symbol rewritten — check this part.']);
 });
 
 test('a quarter-tone note that letter arithmetic can spell just moves', async () => {

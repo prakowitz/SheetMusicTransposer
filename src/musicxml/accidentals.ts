@@ -19,6 +19,11 @@ const kidText = (el: Element, tag: string): string | null => {
   return c ? (c.textContent ?? '').trim() : null;
 };
 
+/** A note tied from the one before it: <tie type="stop"/> or <notations><tied type="stop"/>. */
+const isTieStop = (note: Element): boolean =>
+  kids(note, 'tie').some(t => t.getAttribute('type') === 'stop') ||
+  kids(note, 'notations').some(n => kids(n, 'tied').some(t => t.getAttribute('type') === 'stop'));
+
 /** A key signature as step (0-6) → alter. */
 type Key = (step: number) => number;
 
@@ -61,8 +66,17 @@ export function respellAccidentals(part: Document): void {
     const staffKeys = new Map<string, Key>();
     const keyFor = (staff: string): Key => staffKeys.get(staff) ?? defaultKey;
 
+    // staff → "step/octave" → last alter heard in the previous measure (for courtesy accidentals).
+    let previous = new Map<string, Map<string, number>>();
     for (const measure of kids(partEl, 'measure')) {
-      const states = new Map<string, Map<string, number>>(); // staff → "step+octave" → alter
+      const states = new Map<string, Map<string, number>>(); // staff → "step/octave" → alter in force
+      const tiedCarry = new Map<string, Map<string, number>>(); // staff → "step/octave" → alter tied in
+      const heard = new Map<string, Map<string, number>>(); // staff → "step/octave" → last alter in this bar
+      const forStaff = (m: Map<string, Map<string, number>>, staff: string): Map<string, number> => {
+        let v = m.get(staff);
+        if (!v) m.set(staff, (v = new Map()));
+        return v;
+      };
       for (const el of Array.from(measure.children)) {
         if (el.nodeName === 'attributes') {
           for (const key of kids(el, 'key')) {
@@ -80,31 +94,45 @@ export function respellAccidentals(part: Document): void {
         const alter = Number(kidText(pitch, 'alter') ?? 0) || 0;
         const stepOctave = `${step}/${kidText(pitch, 'octave') ?? ''}`;
         const staff = kidText(el, 'staff') ?? '1';
-        let state = states.get(staff);
-        if (!state) states.set(staff, (state = new Map()));
+        const state = forStaff(states, staff);
+        const carry = forStaff(tiedCarry, staff);
+        forStaff(heard, staff).set(stepOctave, alter);
 
-        const tiedIn = kids(el, 'tie').some(t => t.getAttribute('type') === 'stop') && !state.has(stepOctave);
-        if (tiedIn) {
+        if (isTieStop(el) && !state.has(stepOctave)) {
           // The tie carries the pitch; the bar's later notes still need their own accidental.
           kid(el, 'accidental')?.remove();
+          carry.set(stepOctave, alter);
           continue;
         }
-        const expected = state.get(stepOctave) ?? keyFor(staff)(step);
+        const keyExpected = keyFor(staff)(step);
+        const expected = state.get(stepOctave) ?? keyExpected;
         const value = ACCIDENTAL[String(alter)];
         const existing = kid(el, 'accidental');
         if (value === undefined) { // an alter we cannot name: leave whatever was written
           if (alter !== expected) state.set(stepOctave, alter);
           continue;
         }
+        const carried = state.has(stepOctave) ? undefined : carry.get(stepOctave);
+        const prevAlter = previous.get(staff)?.get(stepOctave);
         if (alter !== expected) {
           setAccidental(el, value, false);
           state.set(stepOctave, alter);
+        } else if (carried !== undefined && carried !== alter) {
+          // e.g. F♯ tied into the bar, then F: the natural must stay, as a courtesy.
+          setAccidental(el, value, false);
+          kid(el, 'accidental')!.setAttribute('cautionary', 'yes');
+          state.set(stepOctave, alter);
         } else if (existing && (existing.getAttribute('cautionary') === 'yes' || existing.getAttribute('parentheses') === 'yes')) {
           setAccidental(el, value, true);
+        } else if (existing && prevAlter !== undefined && prevAlter !== alter) {
+          // The source wrote it, and it cancels last bar's accidental: keep it as a courtesy.
+          setAccidental(el, value, true);
+          existing.setAttribute('cautionary', 'yes');
         } else {
           existing?.remove();
         }
       }
+      previous = heard;
     }
   }
 }

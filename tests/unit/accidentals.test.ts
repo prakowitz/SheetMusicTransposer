@@ -105,3 +105,52 @@ test('state resets at the barline', async () => {
   const r = transposePart(await load('accidentals.musicxml'), { from: I('tpt'), to: I('asax'), octaveShift: 0 });
   expect(accidentalsInMeasure(r.doc, '4')).toEqual(['natural']); // cautionary only, G is in G major
 });
+
+// Two-bar inline score: bar 1 and bar 2 bodies.
+const twoBars = (attrs: string, b1: string, b2: string) => parse(`<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>X</part-name></score-part></part-list>
+  <part id="P1"><measure number="1"><attributes><divisions>1</divisions>${attrs}</attributes>${b1}</measure><measure number="2">${b2}</measure></part>
+</score-partwise>`);
+const tieStart = '<tie type="start"/>';
+const tieStop = '<tie type="stop"/>';
+const tieInNote = (step: string, alter: number, oct: number, stop: string) =>
+  note(step, alter, oct).replace('<duration>1</duration>', `<duration>1</duration>${stop}`);
+
+test('a natural after a tied-over sharp is kept (as a courtesy) and then remembered', () => {
+  const d = twoBars('<key><fifths>0</fifths></key>',
+    note('F', 1, 4).replace('<duration>1</duration>', `<duration>1</duration>${tieStart}`),
+    tieInNote('F', 1, 4, tieStop) + note('F', 0, 4) + note('F', 0, 4));
+  respellAccidentals(d);
+  expect(accidentalsInMeasure(d, '2')).toEqual([null, 'natural', null]);
+  expect(cautionaryInMeasure(d, '2')).toEqual(['natural']);
+});
+
+test('a later note with a non-key alter after a tie-in still gets a full accidental', () => {
+  const d = twoBars('<key><fifths>0</fifths></key>',
+    note('F', 1, 4).replace('<duration>1</duration>', `<duration>1</duration>${tieStart}`),
+    tieInNote('F', 1, 4, tieStop) + note('F', -1, 4));
+  respellAccidentals(d);
+  expect(accidentalsInMeasure(d, '2')).toEqual([null, 'flat']);
+  expect(cautionaryInMeasure(d, '2')).toEqual([]);
+});
+
+test('<notations><tied type="stop"/> alone counts as a tie-in', () => {
+  const d = twoBars('<key><fifths>0</fifths></key>',
+    note('F', 1, 4, '<notations><tied type="start"/></notations>'),
+    note('F', 1, 4, '<accidental>sharp</accidental><notations><tied type="stop"/></notations>') + note('F', 1, 4));
+  respellAccidentals(d);
+  expect(accidentalsInMeasure(d, '2')).toEqual([null, 'sharp']);
+});
+
+test('a source natural after last bar\'s sharp is kept as cautionary', () => {
+  const d = twoBars('<key><fifths>0</fifths></key>', note('F', 1, 4), note('F', 0, 4, '<accidental>natural</accidental>'));
+  respellAccidentals(d);
+  expect(accidentalsInMeasure(d, '2')).toEqual(['natural']);
+  expect(cautionaryInMeasure(d, '2')).toEqual(['natural']);
+});
+
+test('a source natural with nothing to cancel in the previous bar is removed', () => {
+  const d = twoBars('<key><fifths>0</fifths></key>', note('G', 1, 4), note('F', 0, 4, '<accidental>natural</accidental>'));
+  respellAccidentals(d);
+  expect(accidentalsInMeasure(d, '2')).toEqual([null]);
+});
