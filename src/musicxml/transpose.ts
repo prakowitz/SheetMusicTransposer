@@ -111,12 +111,39 @@ function insertTranspose(part: Element, iv: Interval): void {
 
 const PITCHED_CLEF_SIGNS = ['G', 'F', 'C'];
 
+/**
+ * Which clefs a target instrument reads. 'treble': F and C clefs become treble.
+ * 'bass': treble clefs become bass. 'any': clefs stay as written (instruments that read several clefs).
+ */
+type ClefRule = 'treble' | 'bass' | 'any';
+const READS_SEVERAL_CLEFS = ['bsn', 'tbn', 'euph', 'concert', 'marimba'];
+const BASS_ONLY = ['tuba', 'sbass', 'timp'];
+function clefRuleFor(to: Instrument): ClefRule {
+  if (READS_SEVERAL_CLEFS.includes(to.id)) return 'any';
+  if (BASS_ONLY.includes(to.id)) return 'bass';
+  return to.clef === 'treble' ? 'treble' : 'any';
+}
+
+/** Rewrite one <clef> for the target; percussion, TAB and 'none' clefs are left alone. True if it changed. */
+function rewriteClef(clef: Element, rule: ClefRule): boolean {
+  const signEl = kid(clef, 'sign');
+  const sign = (signEl?.textContent ?? '').trim();
+  if (!signEl || !PITCHED_CLEF_SIGNS.includes(sign)) return false;
+  const to = rule === 'treble' && sign !== 'G' ? ['G', '2'] : rule === 'bass' && sign === 'G' ? ['F', '4'] : null;
+  if (!to) return false;
+  signEl.textContent = to[0];
+  setChild(clef, 'line', to[1], signEl);
+  kid(clef, 'clef-octave-change')?.remove();
+  return true;
+}
+
 export function transposePart(part: Document, o: TransposeOptions): TransposeResult {
   const doc = part.cloneNode(true) as Document;
   const iv = partInterval(o.from, o.to, o.octaveShift);
   const respelledKeys: TransposeResult['respelledKeys'] = [];
   const warnings: string[] = [];
   const concertTarget = o.to.transpose.steps === 0 && o.to.transpose.semis === 0;
+  const clefRule = clefRuleFor(o.to);
 
   // Part name.
   for (const sp of Array.from(doc.getElementsByTagName('score-part'))) {
@@ -143,6 +170,7 @@ export function transposePart(part: Document, o: TransposeOptions): TransposeRes
     const planFor = (staff: string): Plan => staffPlans.get(staff) ?? defaultPlan;
     const staffOf = (el: Element): string => kidText(el, 'staff') ?? '1';
     let sawTranspose = false;
+    const changedClefStaves = new Set<string>();
 
     for (const measure of kids(partEl, 'measure')) {
       const mNum = measure.getAttribute('number') ?? '?';
@@ -181,15 +209,8 @@ export function transposePart(part: Document, o: TransposeOptions): TransposeRes
             if (concertTarget) t.remove();
             else fillTranspose(t, o.to.transpose);
           }
-          if (o.from.clef !== o.to.clef) {
-            for (const clef of kids(el, 'clef')) {
-              const signEl = kid(clef, 'sign');
-              const sign = (signEl?.textContent ?? '').trim();
-              if (!signEl || !PITCHED_CLEF_SIGNS.includes(sign)) continue; // percussion, TAB, none: leave alone
-              signEl.textContent = o.to.clef === 'treble' ? 'G' : 'F';
-              setChild(clef, 'line', o.to.clef === 'treble' ? '2' : '4', signEl);
-              kid(clef, 'clef-octave-change')?.remove();
-            }
+          for (const clef of kids(el, 'clef')) {
+            if (rewriteClef(clef, clefRule)) changedClefStaves.add(clef.getAttribute('number') ?? '1');
           }
         } else if (el.nodeName === 'note') {
           const pitch = kid(el, 'pitch');
@@ -200,6 +221,14 @@ export function transposePart(part: Document, o: TransposeOptions): TransposeRes
           for (const bass of kids(el, 'bass')) movePitchElements(bass, 'bass-step', 'bass-alter', null, plan, quarterTone('chord symbol'));
         }
       }
+    }
+
+    // A rest placed for the old clef would sit in the wrong spot under the new one.
+    for (const rest of Array.from(partEl.getElementsByTagName('rest'))) {
+      const note = rest.parentElement;
+      if (!note || !changedClefStaves.has(staffOf(note))) continue;
+      kid(rest, 'display-step')?.remove();
+      kid(rest, 'display-octave')?.remove();
     }
 
     if (!sawTranspose && !concertTarget) insertTranspose(partEl, o.to.transpose);

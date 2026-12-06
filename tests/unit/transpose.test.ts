@@ -47,10 +47,56 @@ test('chord symbols move', async () => {
   expect(r.doc.querySelector('harmony root root-alter')).toBeNull();
 });
 
-test('clef replaced when families differ, kept when same', async () => {
+test('clefs are decided per clef: multi-clef targets keep what is written', async () => {
   const tp = await load('trombone-tenor.musicxml');
   expect(clefs(transposePart(tp, { from: I('tbn'), to: I('btc'), octaveShift: 0 }).doc)).toEqual(['G2', 'G2']);
   expect(clefs(transposePart(tp, { from: I('tbn'), to: I('euph'), octaveShift: 0 }).doc)).toEqual(['F4', 'C4']);
+  expect(clefs(transposePart(tp, { from: I('tbn'), to: I('concert'), octaveShift: 0 }).doc)).toEqual(['F4', 'C4']);
+});
+
+/** A one-part score whose measures each start with the given clef (sign+line, e.g. 'F4'). */
+const clefPart = (name: string, clefList: string[], extra = '') => parse(`<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>${name}</part-name></score-part></part-list>
+  <part id="P1">${clefList.map((c, i) => `<measure number="${i + 1}"><attributes>${i === 0 ? '<divisions>1</divisions><key><fifths>0</fifths></key>' : ''}<clef><sign>${c[0]}</sign><line>${c[1]}</line>${c.length > 2 ? '<clef-octave-change>-1</clef-octave-change>' : ''}</clef></attributes>
+    <note><pitch><step>C</step><octave>4</octave></pitch><duration>2</duration></note>
+    <note><rest/><duration>2</duration></note>${extra}</measure>`).join('')}</part>
+</score-partwise>`);
+
+test('a horn part with a bass-clef passage, for alto sax, is all treble clef', () => {
+  const r = transposePart(clefPart('Horn in F', ['G2', 'F4', 'G2']), { from: I('hn'), to: I('asax'), octaveShift: 0 });
+  expect(clefs(r.doc)).toEqual(['G2', 'G2', 'G2']);
+});
+
+test('a concert-pitch part in bass clef, for flute, is in treble clef', () => {
+  const r = transposePart(clefPart('Piano', ['F4']), { from: I('concert'), to: I('flute'), octaveShift: 0 });
+  expect(clefs(r.doc)).toEqual(['G2']);
+});
+
+test('a trumpet part for tuba or string bass is in bass clef', () => {
+  expect(clefs(transposePart(clefPart('Trumpet', ['G2', 'G2']), { from: I('tpt'), to: I('tuba'), octaveShift: 0 }).doc)).toEqual(['F4', 'F4']);
+  expect(clefs(transposePart(clefPart('Trumpet', ['G2']), { from: I('tpt'), to: I('sbass'), octaveShift: 0 }).doc)).toEqual(['F4']);
+  expect(clefs(transposePart(clefPart('Trumpet', ['G2']), { from: I('tpt'), to: I('timp'), octaveShift: 0 }).doc)).toEqual(['F4']);
+});
+
+test('trombone, bassoon and euphonium targets keep treble clef too', () => {
+  for (const id of ['tbn', 'bsn', 'euph', 'marimba']) {
+    expect(clefs(transposePart(clefPart('Flute', ['G2']), { from: I('flute'), to: I(id), octaveShift: 0 }).doc), id).toEqual(['G2']);
+  }
+});
+
+test('a treble-clef part already in treble keeps its rest positions; a changed clef drops them', () => {
+  const rest = '<note><rest><display-step>B</display-step><display-octave>4</display-octave></rest><duration>0</duration></note>';
+  const same = transposePart(clefPart('Trumpet', ['G2'], rest), { from: I('tpt'), to: I('asax'), octaveShift: 0 }).doc;
+  expect(same.querySelector('display-step')).not.toBeNull();
+  const changed = transposePart(clefPart('Trumpet', ['G2'], rest), { from: I('tpt'), to: I('tuba'), octaveShift: 0 }).doc;
+  expect(changed.querySelector('display-step')).toBeNull();
+  expect(changed.querySelector('display-octave')).toBeNull();
+});
+
+test('a tenor-sax clef with an octave mark is kept; a replaced clef loses it', () => {
+  expect(clefs(transposePart(clefPart('Tenor Sax', ['G28']), { from: I('tsax'), to: I('asax'), octaveShift: 0 }).doc)).toEqual(['G2']);
+  expect(transposePart(clefPart('Tenor Sax', ['G28']), { from: I('tsax'), to: I('asax'), octaveShift: 0 }).doc.querySelector('clef-octave-change')).not.toBeNull();
+  expect(transposePart(clefPart('Tuba', ['F48']), { from: I('tuba'), to: I('asax'), octaveShift: 0 }).doc.querySelector('clef-octave-change')).toBeNull();
 });
 
 test('octave shift', async () => {
@@ -64,10 +110,14 @@ test('unpitched and rests untouched', async () => {
   expect(steps).toEqual(['E4', 'E4', 'E4']);
   expect(clefs(r.doc)).toEqual(['percussion2']); // a percussion clef is never turned into a pitched clef
 
-  const tb = transposePart(await load('trombone-tenor.musicxml'), { from: I('tbn'), to: I('btc'), octaveShift: 0 });
+  // A rest's display position is kept while its clef stays (trombone → euphonium keeps the clefs).
+  const tb = transposePart(await load('trombone-tenor.musicxml'), { from: I('tbn'), to: I('euph'), octaveShift: 0 });
   const rest = tb.doc.querySelector('rest')!;
   expect(rest.querySelector('display-step')!.textContent).toBe('D');
   expect(rest.querySelector('display-octave')!.textContent).toBe('4');
+  // When the clef changes (trombone → baritone T.C.), the old position would be wrong, so it goes.
+  const tc = transposePart(await load('trombone-tenor.musicxml'), { from: I('tbn'), to: I('btc'), octaveShift: 0 });
+  expect(tc.doc.querySelector('rest display-step')).toBeNull();
 });
 
 test('concert target removes transpose', async () => {
