@@ -1,7 +1,7 @@
 # Band Transposer: Stage 1 design
 
 Date: 2026-12-06
-Status: draft for approval
+Status: draft for approval (revised: multiple target parts, PDF walkthrough)
 
 ## Intent
 
@@ -28,7 +28,8 @@ Stage 1 is items 1 and 2.
 - **Upload a MusicXML file** (`.musicxml`, `.xml`, or compressed `.mxl`). This can be a single part or a full score.
   - For a full score, pick which part to transpose.
 - **Detect the original instrument.** Use the file's own transposition data (MusicXML `<transpose>`) and the part name. Let the user correct it.
-- **Pick the target instrument** from the band instrument list.
+- **Pick one or more target instruments** from the band instrument list. For example, from a trumpet part, make alto sax, F horn and B♭ clarinet parts in one go, to cover missing players.
+  - Each target gets its own octave choice and range check.
 - **Transpose correctly.** That means:
   - notes
   - key signatures, including key changes mid-piece
@@ -39,7 +40,15 @@ Stage 1 is items 1 and 2.
 - **Keep keys readable.** Respell keys of more than 6 sharps or flats to the enharmonic key (C♯ major becomes D♭ major), the way band publishers do. Tell the user when this happens.
 - **See the result** as engraved music on screen.
 - **Print it,** or save it as a PDF through the browser's print dialog. Print layout: letter or A4, part name and instrument at the top, page numbers.
+  - With several targets: print one part, or "Print all", where each part starts on a new page.
 - **Download the transposed MusicXML** so it can be reopened and edited in notation software.
+  - With several targets: one part, or all parts as a `.zip` of separate MusicXML files, one per instrument. This is my call: separate files open as separate parts in every notation app, and JSZip is already a dependency.
+- **"Have a PDF?" walkthrough on the Help page.** Until Stage 2 exists, users with a PDF can:
+  1. Convert it with MuseScore (free: File → Import PDF) or Audiveris (free desktop app).
+  2. Check the notes against the original.
+  3. Export MusicXML and upload it here.
+  - Include the accuracy table: notation-software PDF very good, clean scan good, phone photo fair, handwritten poor.
+  - Name the paid options (PlayScore 2, ScanScore, SmartScore, Soundslice) without endorsing one.
 - **All-instrument quick reference** as a first-class page: the key-signature chart for every instrument, and the type-in note converter from the prototype.
 
 ## Non-goals (Stage 1)
@@ -98,6 +107,7 @@ Chosen at the planning level: **C. Build in stages.**
    - A printable one-page key chart: every instrument's written key for each of the 12 concert keys. Directors post this on the band room wall.
 3. **Help**
    - How to export MusicXML from MuseScore, Finale, Sibelius, Dorico and Noteflight.
+   - "Have a PDF?" walkthrough (see Goals).
    - What concert pitch means.
    - Privacy statement: files never leave your device.
 
@@ -110,13 +120,15 @@ Text sketch of the home page:
  │  (.musicxml, .xml, .mxl — exported from your notation app)   │
  └──────────────────────────────────────────────────────────────┘
  Part:  [ Trumpet 1 ▾ ]   Written for: [ B♭ Trumpet ▾ ] (detected)
- Rewrite for: [ E♭ Alto Sax ▾ ]   Octave: [−1] [Same] [+1]
+ Rewrite for:  ☑ E♭ Alto Sax  ☑ F Horn  ☑ B♭ Clarinet  [+ add instrument]
+ [ Alto Sax ] [ F Horn ] [ Clarinet ]      ← one tab per new part
+ Octave (Alto Sax): [−1] [Same] [+1]
  ⚠ 4 notes are above the usual alto sax range (measures 12, 31)
- ┌──────────── preview of the transposed part ───────────────────┐
+ ┌──────────── preview of the selected part ─────────────────────┐
  │  Alto Sax (from Trumpet 1)          Concert B♭ → written G    │
  │  [ engraved music ... ]                                       │
  └───────────────────────────────────────────────────────────────┘
-                                 [ Print / Save as PDF ] [ Download MusicXML ]
+        [ Print this part ] [ Print all ] [ Download this part ] [ Download all (.zip) ]
 ```
 
 ### Instrument table
@@ -180,7 +192,7 @@ Print uses a print stylesheet plus OSMD's page layout. It has a header with the 
 
 - The transposition engine takes MusicXML. A PDF reader therefore only has to produce MusicXML, and everything downstream is shared.
 - Stage 2 adds a "Check the notes" step between reading and transposing, because music reading makes mistakes.
-- The home page's file picker should accept PDF and images from the start and say "coming soon", so the entry point doesn't move.
+- The home page's file picker should accept PDF and images from the start. It should say PDF reading is coming soon and link to the "Have a PDF?" walkthrough, so the entry point doesn't move.
 
 ## Left to the builder
 
