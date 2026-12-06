@@ -8,7 +8,7 @@ export default defineConfig({
   webServer: {
     command: 'npm run build && npx vite preview --port 4173',
     port: 4173,
-    reuseExistingServer: true,
+    reuseExistingServer: !process.env.CI,
   },
   use: { baseURL: 'http://localhost:4173', launchOptions },
   projects: [

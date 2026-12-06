@@ -1,17 +1,33 @@
+import type { OpenSheetMusicDisplay } from 'opensheetmusicdisplay';
+
+type Page = 'Letter_P' | 'A4_P' | 'Endless';
+const instances = new WeakMap<HTMLElement, OpenSheetMusicDisplay>();
+
 export async function renderScore(
   el: HTMLElement,
   xml: string,
-  o?: { page?: 'Letter_P' | 'A4_P' | 'Endless' },
+  o?: { page?: Page },
 ): Promise<void> {
-  const { OpenSheetMusicDisplay } = await import('opensheetmusicdisplay');
-  el.innerHTML = '';
-  const osmd = new OpenSheetMusicDisplay(el, {
-    autoResize: true,
-    backend: 'svg',
-    drawTitle: true,
-    drawPartNames: true,
-    pageFormat: o?.page ?? 'Endless',
-  });
+  const pageFormat = o?.page ?? 'Endless';
+  let osmd = instances.get(el);
+  if (osmd) {
+    osmd.setOptions({ pageFormat });
+  } else {
+    const { OpenSheetMusicDisplay } = await import('opensheetmusicdisplay');
+    osmd = instances.get(el);
+    if (osmd) {
+      osmd.setOptions({ pageFormat });
+    } else {
+      osmd = new OpenSheetMusicDisplay(el, {
+        autoResize: true,
+        backend: 'svg',
+        drawTitle: true,
+        drawPartNames: true,
+        pageFormat,
+      });
+      instances.set(el, osmd);
+    }
+  }
   await osmd.load(xml);
   osmd.render();
 }
