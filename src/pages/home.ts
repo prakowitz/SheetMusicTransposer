@@ -17,6 +17,8 @@ const APPS: Record<string, string> = {
   mscz: 'MuseScore', mscx: 'MuseScore', musx: 'Finale', mus: 'Finale', sib: 'Sibelius', dorico: 'Dorico', ptb: 'Power Tab',
 };
 const STORE_KEY = 'bt:targets';
+const MAX_BYTES = 20 * 1024 * 1024;
+const narrow = matchMedia('(max-width: 600px)');
 const PAPER_KEY = 'bt:paper';
 const LETTER_LANGS = ['en-US', 'en-CA', 'es-MX', 'fr-CA'];
 
@@ -30,6 +32,7 @@ const partSel = $<HTMLSelectElement>('part');
 const fromSel = $<HTMLSelectElement>('from');
 const fromNote = $('from-note');
 const targetsBox = $('targets');
+const jumpLink = $('jump');
 const tabsBox = $('results');
 const tablist = $('tablist');
 const panels = $('panels');
@@ -79,6 +82,10 @@ let loadSeq = 0;
 async function openFile(file: File): Promise<void> {
   const seq = ++loadSeq;
   clearFile();
+  if (file.size > MAX_BYTES) {
+    showError(loadErrorMessage(file.name, new LoadError('too-large')));
+    return;
+  }
   let doc: Document;
   try {
     doc = await loadMusicXml(file.name, await file.arrayBuffer());
@@ -87,6 +94,16 @@ async function openFile(file: File): Promise<void> {
     return;
   }
   if (seq !== loadSeq) return;
+  try {
+    showFile(file.name, doc);
+  } catch {
+    // Read as XML, but something inside trips us up: say so instead of failing silently.
+    clearFile();
+    showError(loadErrorMessage(file.name, null));
+  }
+}
+
+function showFile(name: string, doc: Document): void {
   const parts = listParts(doc);
   if (!parts.some(p => p.pitched)) {
     showError('This file has no parts with notes to rewrite.');
@@ -94,7 +111,7 @@ async function openFile(file: File): Promise<void> {
   }
   state.doc = doc;
   state.parts = parts;
-  fileName.textContent = file.name;
+  fileName.textContent = name;
   partSel.replaceChildren(...parts.map((p, i) => {
     const name = p.name || `Part ${i + 1}`;
     return Object.assign(document.createElement('option'), {
@@ -166,6 +183,7 @@ function syncTabs(): void {
   tablist.replaceChildren(...state.tabs.map(t => t.tab));
   panels.replaceChildren(...state.tabs.map(t => t.panel));
   tabsBox.hidden = state.tabs.length === 0;
+  jumpLink.hidden = state.tabs.length === 0; // CSS shows it on narrow screens only
   printAll.hidden = downloadAll.hidden = state.tabs.length < 2;
   outputStatus.textContent = '';
   const keep = state.tabs.find(t => t.inst.id === selectedId);
@@ -204,9 +222,11 @@ function buildTargets(): void {
     if (Array.isArray(v)) saved = v.filter(x => typeof x === 'string');
   } catch { /* ignore bad or blocked storage */ }
   for (const [family, ids] of FAMILIES) {
-    const fs = document.createElement('fieldset');
-    fs.className = 'family';
-    fs.append(Object.assign(document.createElement('legend'), { textContent: family }));
+    // A fold-up group: open on wide screens, closed on phones so the new parts aren't pushed far down.
+    const fs = Object.assign(document.createElement('details'), { className: 'family', open: !narrow.matches });
+    const summary = document.createElement('summary');
+    summary.append(family, Object.assign(document.createElement('span'), { className: 'count' }));
+    fs.append(summary);
     for (const id of ids) {
       const inst = getInstrument(id);
       const label = document.createElement('label');
@@ -214,12 +234,22 @@ function buildTargets(): void {
       label.append(box, ' ', inst.name);
       fs.append(label);
     }
-    targetsBox.append(fs);
+    targetsBox.insertBefore(fs, jumpLink);
   }
+  updateCounts();
   targetsBox.addEventListener('change', () => {
     try { localStorage.setItem(STORE_KEY, JSON.stringify(tickedIds())); } catch { /* storage blocked */ }
+    updateCounts();
     syncTabs();
   });
+}
+
+/** Each family's heading says how many of its instruments are ticked, so a closed group still shows it. */
+function updateCounts(): void {
+  for (const d of targetsBox.querySelectorAll('details')) {
+    const n = d.querySelectorAll('input:checked').length;
+    d.querySelector('.count')!.textContent = n ? ` (${n} ticked)` : '';
+  }
 }
 
 function buildFromSelect(): void {
@@ -307,6 +337,9 @@ fileInput.addEventListener('change', () => {
   if (f) void openFile(f);
   fileInput.value = ''; // choosing the same file again still loads it
 });
+// A file dropped just outside the drop zone would otherwise replace the page.
+document.addEventListener('dragover', e => e.preventDefault());
+document.addEventListener('drop', e => e.preventDefault());
 drop.addEventListener('dragover', e => {
   e.preventDefault();
   drop.classList.add('over');

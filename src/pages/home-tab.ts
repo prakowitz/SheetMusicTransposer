@@ -75,7 +75,10 @@ export class TargetTab {
   /** New source part or source instrument (null: not chosen yet). Resets the octave to the best fit. */
   setSource(src: TabSource | null): void {
     this.src = src;
-    this.octave = src ? bestOctaveShift(src.part, src.from, this.inst) : 0;
+    this.octave = 0;
+    try {
+      if (src) this.octave = bestOctaveShift(src.part, src.from, this.inst);
+    } catch { /* no best guess: keep the usual octave */ }
     this.fillOctaves(src ? this.octave : null);
     this.update();
   }
@@ -99,20 +102,24 @@ export class TargetTab {
       this.notes.append(el('p', { textContent: 'Choose what the part is written for (above), then the new part appears here.' }));
       return;
     }
+    let rangeNote: HTMLElement | null = null;
     try {
       this.result = transposePart(this.src.part, { from: this.src.from, to: this.inst, octaveShift: this.octave });
+      if (this.inst.range) {
+        const summary = summarizeRange(outOfRange(this.result.doc, this.inst), this.inst);
+        rangeNote = summary
+          ? el('p', { className: 'warn', textContent: summary })
+          : el('p', { className: 'ok', textContent: `All notes fit the usual ${this.inst.name} range (about).` });
+      }
       this.xml = serialize(this.result.doc);
     } catch {
+      // Without a finished part and range check, offer nothing rather than a part we can't vouch for.
       this.result = null;
+      this.xml = null;
       this.notes.append(alert(REWRITE_FAIL));
       return;
     }
-    if (this.inst.range) {
-      const summary = summarizeRange(outOfRange(this.result.doc, this.inst), this.inst);
-      this.notes.append(summary
-        ? el('p', { className: 'warn', textContent: summary })
-        : el('p', { className: 'ok', textContent: `All notes fit the usual ${this.inst.name} range (about).` }));
-    }
+    if (rangeNote) this.notes.append(rangeNote);
     for (const k of this.result.respelledKeys) {
       this.notes.append(el('p', {
         className: 'note',

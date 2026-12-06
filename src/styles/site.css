@@ -50,7 +50,15 @@ main{max-width:1240px;margin:0 auto;padding:clamp(20px,3vw,40px) max(5vw,16px)}
 .targets{border:0;padding:0;margin:22px 0 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:10px 20px}
 .targets>legend{font-size:18px;margin-bottom:8px;padding:0}
 .family{border:1px solid var(--line);border-radius:8px;padding:8px 12px 10px;margin:0}
-.family legend{font-size:14px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);padding:0 4px}
+.family summary{font-size:14px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);min-height:36px;display:flex;align-items:center;gap:6px;cursor:pointer;list-style:none}
+.family summary::-webkit-details-marker{display:none}
+.family summary::before{content:"▸" / "";font-size:12px}
+.family[open] summary::before{content:"▾" / ""}
+.family summary:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.family .count{text-transform:none;letter-spacing:0;color:var(--ink)}
+.jump{grid-column:1/-1;display:inline-flex;align-items:center;min-height:44px;font-weight:600}
+.jump[hidden]{display:none}
+@media(min-width:601px){.jump{display:none}}
 .family label{display:flex;gap:8px;align-items:center;min-height:36px;font-weight:400;cursor:pointer}
 .family input{width:20px;height:20px;accent-color:var(--red);margin:0}
 #results{margin-top:28px}

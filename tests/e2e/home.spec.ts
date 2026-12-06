@@ -8,10 +8,15 @@ const DRAW_FAIL = "We couldn't draw this part. The file may use something we don
 const upload = (page: Page, name: string, text: string) =>
   page.setInputFiles('input[type=file]', { name, mimeType: 'application/xml', buffer: Buffer.from(text) });
 
+/** Open every instrument family group (they start closed on narrow screens). */
+const openTargets = (page: Page) =>
+  page.evaluate(() => document.querySelectorAll<HTMLDetailsElement>('#targets details').forEach(d => (d.open = true)));
+
 test('upload trumpet part, make alto and horn parts', async ({ page }, info) => {
   await page.goto('/');
   await page.setInputFiles('input[type=file]', `${FIX}/trumpet-ode.musicxml`);
   await expect(page.getByLabel('Written for')).toHaveValue('tpt');
+  await openTargets(page);
   await page.getByLabel('E♭ Alto Sax').check();
   await page.getByLabel('F Horn').check();
   await expect(page.getByRole('tab')).toHaveCount(2);
@@ -38,6 +43,7 @@ test('upload trumpet part, make alto and horn parts', async ({ page }, info) => 
   expect(await page.evaluate(() => localStorage.getItem('bt:targets'))).toBe('["asax"]');
   await page.reload();
   await page.setInputFiles('input[type=file]', `${FIX}/trumpet-ode.musicxml`);
+  await openTargets(page);
   await expect(page.getByRole('checkbox', { name: 'E♭ Alto Sax', exact: true })).toBeChecked();
   await expect(page.getByRole('tab')).toHaveText(['E♭ Alto Sax']);
   await expect(page.locator('.sheet svg').first()).toBeVisible();
@@ -46,6 +52,7 @@ test('upload trumpet part, make alto and horn parts', async ({ page }, info) => 
 test('octave control and out-of-range warning', async ({ page }) => {
   await page.goto('/');
   await page.setInputFiles('input[type=file]', `${FIX}/trumpet-ode.musicxml`);
+  await openTargets(page);
   await page.getByRole('checkbox', { name: 'E♭ Alto Sax', exact: true }).check();
   const panel = page.getByRole('tabpanel', { name: 'E♭ Alto Sax' });
   const octave = panel.getByLabel('Octave');
@@ -75,6 +82,7 @@ test('score: pick a part, percussion disabled, unknown instrument asks', async (
   await upload(page, 'melody.musicxml', src);
   await expect(page.getByLabel('Written for')).toHaveValue('');
   await expect(page.getByText("We couldn't tell; please pick")).toBeVisible();
+  await openTargets(page);
   await page.getByRole('checkbox', { name: 'E♭ Alto Sax', exact: true }).check();
   await expect(page.getByRole('tab')).toHaveCount(1);
   await expect(page.locator('.sheet svg')).toHaveCount(0);
@@ -110,6 +118,7 @@ test('timewise file shows help', async ({ page }) => {
 test('a bad file after a good one clears the old parts', async ({ page }) => {
   await page.goto('/');
   await page.setInputFiles('input[type=file]', `${FIX}/trumpet-ode.musicxml`);
+  await openTargets(page);
   await page.getByRole('checkbox', { name: 'E♭ Alto Sax', exact: true }).check();
   await expect(page.locator('.sheet svg').first()).toBeVisible();
   await page.setInputFiles('input[type=file]', { name: 'song.mscz', mimeType: 'application/octet-stream', buffer: Buffer.from('x') });
@@ -122,6 +131,7 @@ test('respelled key notice', async ({ page }) => {
   await page.goto('/');
   await page.setInputFiles('input[type=file]', `${FIX}/key-change.musicxml`);
   await expect(page.getByLabel('Written for')).toHaveValue('flute');
+  await openTargets(page);
   await page.getByRole('checkbox', { name: 'E♭ Alto Sax', exact: true }).check();
   await expect(page.getByText('Measure 5: written in D♭ major instead of C♯ major, which sounds the same and is easier to read.')).toBeVisible();
 });
@@ -129,6 +139,7 @@ test('respelled key notice', async ({ page }) => {
 test('a part that cannot be drawn shows a message and no stale score', async ({ page }) => {
   await page.goto('/');
   await page.setInputFiles('input[type=file]', `${FIX}/trumpet-ode.musicxml`);
+  await openTargets(page);
   await page.getByRole('checkbox', { name: 'E♭ Alto Sax', exact: true }).check();
   const panel = page.getByRole('tabpanel', { name: 'E♭ Alto Sax' });
   await expect(panel.locator('.sheet svg')).toBeVisible();
@@ -154,10 +165,72 @@ test('every file in fixtures/real renders without error', async ({ page }) => {
     await expect(page.locator('#setup'), f).toBeVisible();
     const from = page.getByLabel('Written for');
     if ((await from.inputValue()) === '') await from.selectOption('concert');
+    await openTargets(page);
     const alto = page.getByRole('checkbox', { name: 'E♭ Alto Sax', exact: true });
     if (!(await alto.isChecked())) await alto.check();
     await expect(page.locator('[role=tabpanel]:not([hidden]) .sheet svg').first(), f).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText(DRAW_FAIL), f).toHaveCount(0);
   }
   expect(errors).toEqual([]);
+});
+
+test('a file whose parts cannot be read shows the not-MusicXML message', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/');
+  // The part body is nested where the part reader does not expect it.
+  await upload(page, 'odd.musicxml', '<?xml version="1.0"?><score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Flute</part-name></score-part></part-list>'
+    + '<wrapper><part id="P1"><measure number="1"><note><pitch><step>C</step><octave>5</octave></pitch><duration>1</duration></note></measure></part></wrapper></score-partwise>');
+  await expect(page.getByRole('alert')).toHaveText("This file isn't MusicXML, or it's damaged. Try exporting it again.");
+  await expect(page.locator('#setup')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('a file over 20 MB is turned away before reading', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => {
+    Blob.prototype.arrayBuffer = function () { (window as any).__read = true; return Promise.reject(new Error('read')); };
+  });
+  await page.setInputFiles('input[type=file]', { name: 'big.musicxml', mimeType: 'application/xml', buffer: Buffer.alloc(21 * 1024 * 1024, 32) });
+  await expect(page.getByRole('alert')).toHaveText('This file is over 20 MB. Try exporting just the part you need.');
+  expect(await page.evaluate(() => (window as any).__read)).toBeUndefined();
+});
+
+test('dropping a file outside the drop zone does not leave the page', async ({ page }) => {
+  await page.goto('/');
+  const prevented = await page.evaluate(() => ['dragover', 'drop'].map(type => {
+    const e = new DragEvent(type, { bubbles: true, cancelable: true });
+    document.querySelector('h1')!.dispatchEvent(e);
+    return e.defaultPrevented;
+  }));
+  expect(prevented).toEqual([true, true]);
+});
+
+test('instrument families fold up on phones and count what is ticked', async ({ page }, info) => {
+  const phone = info.project.name === 'phone';
+  await page.goto('/');
+  await page.setInputFiles('input[type=file]', `${FIX}/trumpet-ode.musicxml`);
+  const families = page.locator('#targets details');
+  await expect(families).toHaveCount(5);
+  for (const d of await families.all()) await expect(d).toHaveJSProperty('open', !phone);
+  const brass = page.locator('#targets details', { hasText: 'Brass' });
+  const woodwinds = page.locator('#targets details', { hasText: 'Woodwinds' });
+  if (phone) {
+    await woodwinds.locator('summary').click();
+    await brass.locator('summary').click();
+  }
+  await expect(brass.locator('summary')).toHaveText('Brass');
+  await page.getByRole('checkbox', { name: 'E♭ Alto Sax', exact: true }).check();
+  await page.getByRole('checkbox', { name: 'F Horn', exact: true }).check();
+  await page.getByRole('checkbox', { name: 'B♭ Trumpet', exact: true }).check();
+  await expect(brass.locator('summary')).toHaveText('Brass (2 ticked)');
+  await expect(woodwinds.locator('summary')).toHaveText('Woodwinds (1 ticked)');
+  const jump = page.getByRole('link', { name: 'Go to the new parts ↓' });
+  if (phone) {
+    await expect(jump).toBeVisible();
+    await jump.click();
+    await expect(page.getByRole('tab').first()).toBeInViewport();
+  } else {
+    await expect(jump).toBeHidden();
+  }
 });
