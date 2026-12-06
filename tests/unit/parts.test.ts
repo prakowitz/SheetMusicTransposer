@@ -1,0 +1,37 @@
+import { test, expect } from 'vitest';
+import fs from 'node:fs';
+import { loadMusicXml } from '../../src/musicxml/load';
+import { listParts, extractPart } from '../../src/musicxml/parts';
+
+const load = async (f: string) => {
+  const b = fs.readFileSync(new URL('../fixtures/' + f, import.meta.url));
+  return loadMusicXml(f, b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer);
+};
+
+test('lists parts with detection', async () => {
+  const p = listParts(await load('band-score.musicxml'));
+  expect(p.map(x => x.detected?.id ?? null)).toEqual(['flute', 'cl', 'asax', null]);
+  expect(p[1].transpose).toBeNull();
+  expect(p[2].transpose).toEqual({ steps: -5, semis: -9 });
+  expect(p[3].pitched).toBe(false);
+  expect(p[0].pitched).toBe(true);
+});
+test('trumpet part', async () => {
+  const [p] = listParts(await load('trumpet-ode.musicxml'));
+  expect(p).toMatchObject({ id: 'P1', name: 'Trumpet in B♭', transpose: { steps: -1, semis: -2 } });
+  expect(p.detected?.id).toBe('tpt');
+});
+test('extractPart keeps one part', async () => {
+  const d = extractPart(await load('band-score.musicxml'), 'P3');
+  expect(d.documentElement.nodeName).toBe('score-partwise');
+  expect(d.querySelectorAll('part').length).toBe(1);
+  expect(d.querySelector('part')!.getAttribute('id')).toBe('P3');
+  expect(d.querySelectorAll('score-part').length).toBe(1);
+  expect(d.querySelector('movement-title, work-title')).not.toBeNull();
+  expect(d.querySelector('identification')).not.toBeNull();
+  expect(d.querySelector('defaults')).not.toBeNull();
+});
+test('extractPart unknown id throws', async () => {
+  const doc = await load('band-score.musicxml');
+  expect(() => extractPart(doc, 'nope')).toThrow();
+});
