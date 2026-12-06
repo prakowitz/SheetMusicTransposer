@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { loadMusicXml } from '../../src/musicxml/load';
-import { getInstrument } from '../../src/music/instruments';
-import { pitchName } from '../../src/music/pitch';
+import { getInstrument, Instrument } from '../../src/music/instruments';
+import { pitchName, spellMidi } from '../../src/music/pitch';
 import { transposePart } from '../../src/musicxml/transpose';
 
 export const load = async (f: string): Promise<Document> => {
@@ -69,3 +69,25 @@ export const cautionaryInMeasure = (doc: Document, n: string): string[] =>
 /** Trumpet part rewritten for alto sax, same octave. */
 export const alto = (doc: Document): Document =>
   transposePart(doc, { from: I('tpt'), to: I('asax'), octaveShift: 0 }).doc;
+
+/** One-part score: one octave chromatic ascending from the key's tonic, spelled for the key. */
+export const chromaticScalePart = (keyFifths: number, inst: Instrument): Document => {
+  const tonicPc = (((7 * keyFifths) % 12) + 12) % 12;
+  const lo = inst.clef === 'bass' ? 48 : 60;
+  let tonic = lo;
+  while (((tonic % 12) + 12) % 12 !== tonicPc) tonic++;
+  const [sign, line] = inst.clef === 'bass' ? ['F', 4] : ['G', 2];
+  const noteXml = Array.from({ length: 13 }, (_, i) => {
+    const p = spellMidi(tonic + i, keyFifths);
+    const alter = p.alter ? `<alter>${p.alter}</alter>` : '';
+    return `<note><pitch><step>${STEPS[p.step]}</step>${alter}<octave>${p.octave}</octave></pitch><duration>1</duration><type>quarter</type></note>`;
+  });
+  const measures = [0, 4, 8, 12].map((s, i) => {
+    const attrs = i === 0
+      ? `<attributes><divisions>1</divisions><key><fifths>${keyFifths}</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>${sign}</sign><line>${line}</line></clef></attributes>`
+      : '';
+    return `<measure number="${i + 1}">${attrs}${noteXml.slice(s, s + 4).join('')}</measure>`;
+  });
+  const xml = `<?xml version="1.0" encoding="UTF-8"?><score-partwise version="4.0"><part-list><score-part id="P1"><part-name>${inst.name}</part-name></score-part></part-list><part id="P1">${measures.join('')}</part></score-partwise>`;
+  return new DOMParser().parseFromString(xml, 'application/xml');
+};
