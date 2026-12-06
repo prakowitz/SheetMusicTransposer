@@ -1,0 +1,185 @@
+import { Interval, Pitch, transposePitch, intervalFifths } from '../music/pitch';
+import { planForKey, keyName } from '../music/keys';
+import { Instrument, partInterval } from '../music/instruments';
+import { respellAccidentals } from './accidentals';
+
+export interface TransposeOptions { from: Instrument; to: Instrument; octaveShift: number }
+export interface TransposeResult {
+  doc: Document;
+  respelledKeys: { measure: string; written: string; shown: string }[];
+  warnings: string[];
+}
+
+type Plan = { interval: Interval; fifths: number; respelled: boolean };
+
+const STEPS = 'CDEFGAB';
+const SYM: Record<number, string> = { [-2]: '𝄫', [-1]: '♭', 0: '', 1: '♯', 2: '𝄪' };
+const mod = (a: number, n: number) => ((a % n) + n) % n;
+
+const kids = (el: Element, tag: string): Element[] => Array.from(el.children).filter(c => c.nodeName === tag);
+const kid = (el: Element, tag: string): Element | undefined => kids(el, tag)[0];
+const kidText = (el: Element, tag: string): string | null => {
+  const c = kid(el, tag);
+  return c ? (c.textContent ?? '').trim() : null;
+};
+
+/** keyName, extended past 7 sharps/flats (e.g. G♯ major) so a notice never shows '?'. */
+function nameOfKey(fifths: number, mode: 'major' | 'minor'): string {
+  if (Math.abs(fifths) <= 7) return keyName(fifths, mode);
+  const f = mode === 'minor' ? fifths + 3 : fifths; // a minor key's tonic is its relative major's 6th
+  const tonic = STEPS[mod(4 * f, 7)] + (SYM[Math.floor((f + 1) / 7)] ?? '?');
+  return `${tonic} ${mode}`;
+}
+
+/** Set (or create, right after `after`) a child with the given text; remove it when text is null. */
+function setChild(parent: Element, tag: string, value: string | null, after: Element): void {
+  const existing = kid(parent, tag);
+  if (value === null) { existing?.remove(); return; }
+  if (existing) { existing.textContent = value; return; }
+  const el = parent.ownerDocument.createElement(tag);
+  el.textContent = value;
+  after.after(el);
+}
+
+/** Move a step/alter pair (note pitch or chord-symbol root/bass) and write it back. */
+function movePitchElements(parent: Element, stepTag: string, alterTag: string, octaveTag: string | null, plan: Plan): void {
+  const stepEl = kid(parent, stepTag);
+  if (!stepEl) return;
+  const step = STEPS.indexOf((stepEl.textContent ?? '').trim().toUpperCase());
+  if (step < 0) return;
+  const alter = Number(kidText(parent, alterTag) ?? 0) || 0;
+  const octEl = octaveTag ? kid(parent, octaveTag) : undefined;
+  const octave = octEl ? parseInt(octEl.textContent ?? '4', 10) : 4;
+  const p: Pitch = transposePitch({ step, alter, octave }, plan.interval, plan.fifths);
+  stepEl.textContent = STEPS[p.step];
+  stepEl.removeAttribute('text'); // display text would still show the old letter
+  setChild(parent, alterTag, p.alter === 0 ? null : String(p.alter), stepEl);
+  if (octEl) octEl.textContent = String(p.octave);
+}
+
+/** The <transpose> contents for an instrument: within-octave diatonic/chromatic plus octave-change, same sign. */
+function transposeValues(iv: Interval): { diatonic: number; chromatic: number; octave: number } {
+  const octave = Math.trunc(iv.steps / 7);
+  return { diatonic: iv.steps - 7 * octave, chromatic: iv.semis - 12 * octave, octave };
+}
+
+function fillTranspose(t: Element, iv: Interval): void {
+  const v = transposeValues(iv);
+  while (t.firstChild) t.removeChild(t.firstChild);
+  const add = (tag: string, n: number) => {
+    const el = t.ownerDocument.createElement(tag);
+    el.textContent = String(n);
+    t.appendChild(el);
+  };
+  add('diatonic', v.diatonic);
+  add('chromatic', v.chromatic);
+  if (v.octave !== 0) add('octave-change', v.octave);
+}
+
+// Elements that come after <transpose> inside <attributes> (MusicXML 4.0 schema order).
+const AFTER_TRANSPOSE = ['for-part', 'directive', 'measure-style'];
+
+function insertTranspose(part: Element, iv: Interval): void {
+  const doc = part.ownerDocument;
+  const firstMeasure = kid(part, 'measure');
+  if (!firstMeasure) return;
+  let attrs = kid(firstMeasure, 'attributes');
+  if (!attrs) {
+    attrs = doc.createElement('attributes');
+    const firstMusic = Array.from(firstMeasure.children).find(c => c.nodeName !== 'print');
+    firstMeasure.insertBefore(attrs, firstMusic ?? null);
+  }
+  const t = doc.createElement('transpose');
+  fillTranspose(t, iv);
+  const before = Array.from(attrs.children).find(c => AFTER_TRANSPOSE.includes(c.nodeName));
+  attrs.insertBefore(t, before ?? null);
+}
+
+const PITCHED_CLEF_SIGNS = ['G', 'F', 'C'];
+
+export function transposePart(part: Document, o: TransposeOptions): TransposeResult {
+  const doc = part.cloneNode(true) as Document;
+  const iv = partInterval(o.from, o.to, o.octaveShift);
+  const respelledKeys: TransposeResult['respelledKeys'] = [];
+  const warnings: string[] = [];
+  const concertTarget = o.to.transpose.steps === 0 && o.to.transpose.semis === 0;
+
+  // Part name.
+  for (const sp of Array.from(doc.getElementsByTagName('score-part'))) {
+    const nameEl = kid(sp, 'part-name');
+    const original = nameEl ? (nameEl.textContent ?? '').trim() : '';
+    const newName = original ? `${o.to.name} (from ${original})` : o.to.name;
+    if (nameEl) nameEl.textContent = newName;
+    else sp.insertBefore(Object.assign(doc.createElement('part-name'), { textContent: newName }), sp.firstChild);
+    kid(sp, 'part-name-display')?.remove(); // would override the new name on screen
+  }
+
+  for (const partEl of Array.from(doc.documentElement.children).filter(c => c.nodeName === 'part')) {
+    // Plan per staff; staff '' is the default for staves without their own numbered key.
+    const initial = planForKey(iv, 0);
+    let defaultPlan: Plan = initial;
+    const staffPlans = new Map<string, Plan>();
+    const planFor = (staff: string): Plan => staffPlans.get(staff) ?? defaultPlan;
+    const staffOf = (el: Element): string => kidText(el, 'staff') ?? '1';
+    let sawTranspose = false;
+
+    for (const measure of kids(partEl, 'measure')) {
+      const mNum = measure.getAttribute('number') ?? '?';
+      for (const el of Array.from(measure.children)) {
+        if (el.nodeName === 'attributes') {
+          for (const key of kids(el, 'key')) {
+            const fifthsEl = kid(key, 'fifths');
+            if (!fifthsEl) {
+              warnings.push(`Measure ${mNum}: unusual key signature left as written — check this part.`);
+              continue;
+            }
+            const fifths = parseInt((fifthsEl.textContent ?? '0').trim(), 10) || 0;
+            const n = key.getAttribute('number');
+            const prevShown = n ? planFor(n).fifths : defaultPlan.fifths;
+            const plan = planForKey(iv, fifths);
+            if (n) staffPlans.set(n, plan);
+            else { defaultPlan = plan; staffPlans.clear(); }
+            fifthsEl.textContent = String(plan.fifths);
+            const cancel = kid(key, 'cancel');
+            if (cancel) cancel.textContent = String(prevShown);
+            if (plan.respelled) {
+              const mode = kidText(key, 'mode') === 'minor' ? 'minor' : 'major';
+              respelledKeys.push({
+                measure: mNum,
+                written: nameOfKey(fifths + intervalFifths(iv), mode),
+                shown: nameOfKey(plan.fifths, mode),
+              });
+            }
+          }
+          for (const t of kids(el, 'transpose')) {
+            sawTranspose = true;
+            if (concertTarget) t.remove();
+            else fillTranspose(t, o.to.transpose);
+          }
+          if (o.from.clef !== o.to.clef) {
+            for (const clef of kids(el, 'clef')) {
+              const signEl = kid(clef, 'sign');
+              const sign = (signEl?.textContent ?? '').trim();
+              if (!signEl || !PITCHED_CLEF_SIGNS.includes(sign)) continue; // percussion, TAB, none: leave alone
+              signEl.textContent = o.to.clef === 'treble' ? 'G' : 'F';
+              setChild(clef, 'line', o.to.clef === 'treble' ? '2' : '4', signEl);
+              kid(clef, 'clef-octave-change')?.remove();
+            }
+          }
+        } else if (el.nodeName === 'note') {
+          const pitch = kid(el, 'pitch');
+          if (pitch) movePitchElements(pitch, 'step', 'alter', 'octave', planFor(staffOf(el)));
+        } else if (el.nodeName === 'harmony') {
+          const plan = planFor(staffOf(el));
+          for (const root of kids(el, 'root')) movePitchElements(root, 'root-step', 'root-alter', null, plan);
+          for (const bass of kids(el, 'bass')) movePitchElements(bass, 'bass-step', 'bass-alter', null, plan);
+        }
+      }
+    }
+
+    if (!sawTranspose && !concertTarget) insertTranspose(partEl, o.to.transpose);
+  }
+
+  respellAccidentals(doc);
+  return { doc, respelledKeys, warnings };
+}
