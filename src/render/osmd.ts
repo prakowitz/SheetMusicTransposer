@@ -31,3 +31,10 @@ export async function renderScore(
   await osmd.load(xml);
   osmd.render();
 }
+
+/** Removes any score drawn in `el` and ends its OSMD instance (listeners included); the next renderScore starts fresh. */
+export function clearScore(el: HTMLElement): void {
+  instances.get(el)?.destroy();
+  instances.delete(el);
+  el.replaceChildren();
+}

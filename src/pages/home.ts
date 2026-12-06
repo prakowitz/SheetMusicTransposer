@@ -1,0 +1,242 @@
+import './shell';
+import { INSTRUMENTS, getInstrument, type Instrument } from '../music/instruments';
+import { loadMusicXml, LoadError } from '../musicxml/load';
+import { listParts, extractPart, type PartInfo } from '../musicxml/parts';
+import { TargetTab, type TabSource } from './home-tab';
+
+const FAMILIES: [string, string[]][] = [
+  ['Woodwinds', ['picc', 'flute', 'oboe', 'bsn', 'ebcl', 'cl', 'acl', 'bcl', 'cacl', 'cbcl', 'ssax', 'asax', 'tsax', 'bsax']],
+  ['Brass', ['tpt', 'cornet', 'flug', 'hn', 'mello', 'ebhn', 'tbn', 'btc', 'euph', 'tuba']],
+  ['Percussion', ['bells', 'xylo', 'marimba', 'timp']],
+  ['Other', ['sbass']],
+  ['Concert pitch', ['concert']],
+];
+const APPS: Record<string, string> = {
+  mscz: 'MuseScore', mscx: 'MuseScore', musx: 'Finale', mus: 'Finale', sib: 'Sibelius', dorico: 'Dorico', ptb: 'Power Tab',
+};
+const STORE_KEY = 'bt:targets';
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const fileInput = $<HTMLInputElement>('file');
+const drop = $('drop');
+const errorBox = $('load-error');
+const setup = $('setup');
+const fileName = $('file-name');
+const partSel = $<HTMLSelectElement>('part');
+const fromSel = $<HTMLSelectElement>('from');
+const fromNote = $('from-note');
+const targetsBox = $('targets');
+const tabsBox = $('results');
+const tablist = $('tablist');
+const panels = $('panels');
+
+const state = {
+  doc: null as Document | null,
+  parts: [] as PartInfo[],
+  source: null as Document | null, // the chosen part on its own
+  from: null as Instrument | null,
+  tabs: [] as TargetTab[],
+};
+if (import.meta.env.DEV) (window as unknown as { __bt: typeof state }).__bt = state;
+
+export function loadErrorMessage(name: string, e: unknown): string {
+  const kind = e instanceof LoadError ? e.kind : 'not-musicxml';
+  switch (kind) {
+    case 'native-format': {
+      const ext = (name.toLowerCase().match(/\.([a-z0-9]+)$/) ?? [])[1] ?? '';
+      const app = APPS[ext] ?? 'notation app';
+      return `This looks like a ${app} file. Export it as MusicXML first (see Help → Exporting MusicXML), then upload that.`;
+    }
+    case 'pdf-or-image':
+      return 'Reading PDFs and photos is coming soon. For now, you can convert it to MusicXML for free; see Help → Have a PDF?';
+    case 'timewise':
+      return 'This MusicXML file uses an unusual layout (timewise). Re-export it from your notation app as standard MusicXML.';
+    case 'too-large':
+      return 'This file is over 20 MB. Try exporting just the part you need.';
+    default:
+      return "This file isn't MusicXML, or it's damaged. Try exporting it again.";
+  }
+}
+
+function showError(text: string | null): void {
+  errorBox.textContent = text ?? '';
+  errorBox.hidden = !text;
+}
+
+// ---- Loading a file ----
+
+let loadSeq = 0;
+async function openFile(file: File): Promise<void> {
+  const seq = ++loadSeq;
+  clearFile();
+  let doc: Document;
+  try {
+    doc = await loadMusicXml(file.name, await file.arrayBuffer());
+  } catch (e) {
+    if (seq === loadSeq) showError(loadErrorMessage(file.name, e));
+    return;
+  }
+  if (seq !== loadSeq) return;
+  const parts = listParts(doc);
+  if (!parts.some(p => p.pitched)) {
+    showError('This file has no parts with notes to rewrite.');
+    return;
+  }
+  state.doc = doc;
+  state.parts = parts;
+  fileName.textContent = file.name;
+  partSel.replaceChildren(...parts.map((p, i) => {
+    const name = p.name || `Part ${i + 1}`;
+    return Object.assign(document.createElement('option'), {
+      value: p.id,
+      textContent: p.pitched ? name : `${name} (percussion, nothing to transpose)`,
+      disabled: !p.pitched,
+    });
+  }));
+  partSel.value = parts.find(p => p.pitched)!.id;
+  setup.hidden = false;
+  choosePart();
+  syncTabs();
+}
+
+/** Forget the current file: no settings, tabs or score from it stay on screen. */
+function clearFile(): void {
+  showError(null);
+  state.doc = null;
+  state.parts = [];
+  state.source = null;
+  state.from = null;
+  setup.hidden = true;
+  syncTabs();
+}
+
+function choosePart(): void {
+  const info = state.parts.find(p => p.id === partSel.value);
+  if (!state.doc || !info) return;
+  state.source = extractPart(state.doc, info.id);
+  fromSel.querySelector('option[value=""]')?.remove();
+  if (info.detected) {
+    fromSel.value = info.detected.id;
+    fromNote.textContent = '(our best guess from the file; change it if it’s wrong)';
+  } else {
+    fromSel.prepend(Object.assign(document.createElement('option'), { value: '', textContent: 'Pick one…' }));
+    fromSel.value = '';
+    fromNote.textContent = "We couldn't tell; please pick";
+  }
+  chooseFrom();
+}
+
+function chooseFrom(): void {
+  state.from = fromSel.value ? getInstrument(fromSel.value) : null;
+  if (state.from) {
+    fromSel.querySelector('option[value=""]')?.remove();
+    if (fromNote.textContent?.startsWith('We couldn')) fromNote.textContent = '';
+  }
+  const src = currentSource();
+  for (const t of state.tabs) t.setSource(src);
+}
+
+const currentSource = (): TabSource | null =>
+  state.source && state.from ? { part: state.source, from: state.from } : null;
+
+// ---- Targets and tabs ----
+
+function tickedIds(): string[] {
+  return Array.from(targetsBox.querySelectorAll<HTMLInputElement>('input[type=checkbox]:checked')).map(c => c.value);
+}
+
+/** Make the tabs match the ticked targets (none while no file is loaded). */
+function syncTabs(): void {
+  const want = state.doc ? tickedIds() : [];
+  const selectedId = state.tabs.find(t => t.selected)?.inst.id;
+  for (const t of state.tabs.filter(t => !want.includes(t.inst.id))) t.destroy();
+  const kept = state.tabs.filter(t => want.includes(t.inst.id));
+  const order = INSTRUMENTS.map(i => i.id).filter(id => want.includes(id));
+  state.tabs = order.map(id => kept.find(t => t.inst.id === id) ?? newTab(getInstrument(id)));
+  tablist.replaceChildren(...state.tabs.map(t => t.tab));
+  panels.replaceChildren(...state.tabs.map(t => t.panel));
+  tabsBox.hidden = state.tabs.length === 0;
+  const keep = state.tabs.find(t => t.inst.id === selectedId);
+  if (keep) return;
+  // The selected tab was removed (or there was none): select its neighbour, or the first.
+  const oldIndex = selectedId ? INSTRUMENTS.findIndex(i => i.id === selectedId) : -1;
+  const next = state.tabs.find(t => INSTRUMENTS.indexOf(t.inst) > oldIndex) ?? state.tabs[state.tabs.length - 1] ?? state.tabs[0];
+  if (next) selectTab(next, false);
+}
+
+function newTab(inst: Instrument): TargetTab {
+  const t = new TargetTab(inst);
+  t.tab.addEventListener('click', () => selectTab(t, true));
+  t.tab.addEventListener('keydown', e => {
+    const i = state.tabs.indexOf(t);
+    const n = state.tabs.length;
+    const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: n - 1 }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    selectTab(state.tabs[(to + n) % n], true);
+  });
+  t.setSource(currentSource());
+  return t;
+}
+
+function selectTab(t: TargetTab, focus: boolean): void {
+  for (const o of state.tabs) if (o !== t) o.select(false);
+  t.select(true);
+  if (focus) t.tab.focus();
+}
+
+function buildTargets(): void {
+  let saved: string[] = [];
+  try {
+    const v = JSON.parse(localStorage.getItem(STORE_KEY) ?? '[]');
+    if (Array.isArray(v)) saved = v.filter(x => typeof x === 'string');
+  } catch { /* ignore bad or blocked storage */ }
+  for (const [family, ids] of FAMILIES) {
+    const fs = document.createElement('fieldset');
+    fs.className = 'family';
+    fs.append(Object.assign(document.createElement('legend'), { textContent: family }));
+    for (const id of ids) {
+      const inst = getInstrument(id);
+      const label = document.createElement('label');
+      const box = Object.assign(document.createElement('input'), { type: 'checkbox', value: id, checked: saved.includes(id) });
+      label.append(box, ' ', inst.name);
+      fs.append(label);
+    }
+    targetsBox.append(fs);
+  }
+  targetsBox.addEventListener('change', () => {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(tickedIds())); } catch { /* storage blocked */ }
+    syncTabs();
+  });
+}
+
+function buildFromSelect(): void {
+  for (const [family, ids] of FAMILIES) {
+    const g = Object.assign(document.createElement('optgroup'), { label: family });
+    for (const id of ids) g.append(Object.assign(document.createElement('option'), { value: id, textContent: getInstrument(id).name }));
+    fromSel.append(g);
+  }
+}
+
+// ---- Wiring ----
+
+buildFromSelect();
+buildTargets();
+partSel.addEventListener('change', choosePart);
+fromSel.addEventListener('change', chooseFrom);
+fileInput.addEventListener('change', () => {
+  const f = fileInput.files?.[0];
+  if (f) void openFile(f);
+  fileInput.value = ''; // choosing the same file again still loads it
+});
+drop.addEventListener('dragover', e => {
+  e.preventDefault();
+  drop.classList.add('over');
+});
+drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+drop.addEventListener('drop', e => {
+  e.preventDefault();
+  drop.classList.remove('over');
+  const f = e.dataTransfer?.files[0];
+  if (f) void openFile(f);
+});
