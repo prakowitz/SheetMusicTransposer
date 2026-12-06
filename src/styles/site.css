@@ -90,3 +90,14 @@ main{max-width:1240px;margin:0 auto;padding:clamp(20px,3vw,40px) max(5vw,16px)}
   .print-sheet svg{display:block;width:auto!important;max-width:100%;height:243mm!important;margin:0 auto}
   #print-root[data-paper=A4] .print-sheet svg{height:260mm!important}
 }
+.help{max-width:760px;margin:0 auto}
+.help section{margin-top:clamp(28px,4vw,48px);scroll-margin-top:16px}
+.help h3{font-size:19px;margin:22px 0 6px}
+.help ol{padding-left:1.4em;margin:6px 0}
+.help li{margin:4px 0}
+.help table{border-collapse:collapse;width:100%;margin:12px 0}
+.help th,.help td{text-align:left;padding:10px 12px;border:1px solid var(--line)}
+.help th{background:var(--panel)}
+.toc{display:flex;flex-wrap:wrap;gap:4px 8px;margin-top:8px}
+.toc a{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:6px;font-weight:600;text-decoration:none}
+.toc a:hover{border-color:var(--mute)}

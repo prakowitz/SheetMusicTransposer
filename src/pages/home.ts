@@ -72,8 +72,25 @@ export function loadErrorMessage(name: string, e: unknown): string {
   }
 }
 
-function showError(text: string | null): void {
-  errorBox.textContent = text ?? '';
+/** Which phrase of a load error message links to the Help page, and where. */
+export function loadErrorLink(e: unknown): { label: string; href: string } | null {
+  const kind = e instanceof LoadError ? e.kind : null;
+  if (kind === 'native-format') return { label: 'Help → Exporting MusicXML', href: 'help.html#export' };
+  if (kind === 'pdf-or-image') return { label: 'Help → Have a PDF?', href: 'help.html#pdf' };
+  return null;
+}
+
+function showError(text: string | null, link: { label: string; href: string } | null = null): void {
+  errorBox.textContent = '';
+  const at = text && link ? text.indexOf(link.label) : -1;
+  if (text && link && at >= 0) {
+    const a = document.createElement('a');
+    a.href = link.href;
+    a.textContent = link.label;
+    errorBox.append(text.slice(0, at), a, text.slice(at + link.label.length));
+  } else {
+    errorBox.textContent = text ?? '';
+  }
   errorBox.hidden = !text;
 }
 
@@ -91,7 +108,7 @@ async function openFile(file: File): Promise<void> {
   try {
     doc = await loadMusicXml(file.name, await file.arrayBuffer());
   } catch (e) {
-    if (seq === loadSeq) showError(loadErrorMessage(file.name, e));
+    if (seq === loadSeq) showError(loadErrorMessage(file.name, e), loadErrorLink(e));
     return;
   }
   if (seq !== loadSeq) return;
