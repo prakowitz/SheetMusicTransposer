@@ -1,7 +1,7 @@
 import { test, expect } from 'vitest';
 import JSZip from 'jszip';
 import { load, I } from './helpers';
-import { serialize, partFileName, zipParts } from '../../src/musicxml/save';
+import { serialize, partFileName, zipParts, zipFileName } from '../../src/musicxml/save';
 
 test('file name', () => expect(partFileName('Ode to Joy', I('asax'))).toBe('Ode to Joy - E-flat Alto Sax.musicxml'));
 test('file name strips bad characters', () => expect(partFileName('A/B: "C"?', I('asax'))).toBe('AB C - E-flat Alto Sax.musicxml'));
@@ -17,3 +17,7 @@ test('serialize adds declaration and doctype once', async () => {
   expect(again.match(/<!DOCTYPE/g)?.length).toBe(1);
 });
 test('zip holds every part', async () => { const z = await JSZip.loadAsync(await zipParts([{ name: 'a.musicxml', xml: '<a/>' }, { name: 'b.musicxml', xml: '<b/>' }])); expect(Object.keys(z.files).sort()).toEqual(['a.musicxml', 'b.musicxml']); });
+test('zip name', () => {
+  expect(zipFileName('Ode to Joy')).toBe('Ode to Joy - transposed parts.zip');
+  expect(zipFileName('  ')).toBe('Untitled - transposed parts.zip');
+});

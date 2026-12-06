@@ -2,7 +2,9 @@ import './shell';
 import { INSTRUMENTS, getInstrument, type Instrument } from '../music/instruments';
 import { loadMusicXml, LoadError } from '../musicxml/load';
 import { listParts, extractPart, type PartInfo } from '../musicxml/parts';
+import { partFileName, zipFileName, zipParts, downloadBlob } from '../musicxml/save';
 import { TargetTab, type TabSource } from './home-tab';
+import { printParts, type Paper } from './print';
 
 const FAMILIES: [string, string[]][] = [
   ['Woodwinds', ['picc', 'flute', 'oboe', 'bsn', 'ebcl', 'cl', 'acl', 'bcl', 'cacl', 'cbcl', 'ssax', 'asax', 'tsax', 'bsax']],
@@ -15,6 +17,8 @@ const APPS: Record<string, string> = {
   mscz: 'MuseScore', mscx: 'MuseScore', musx: 'Finale', mus: 'Finale', sib: 'Sibelius', dorico: 'Dorico', ptb: 'Power Tab',
 };
 const STORE_KEY = 'bt:targets';
+const PAPER_KEY = 'bt:paper';
+const LETTER_LANGS = ['en-US', 'en-CA', 'es-MX', 'fr-CA'];
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const fileInput = $<HTMLInputElement>('file');
@@ -29,6 +33,12 @@ const targetsBox = $('targets');
 const tabsBox = $('results');
 const tablist = $('tablist');
 const panels = $('panels');
+const paperSel = $<HTMLSelectElement>('paper');
+const printOne = $<HTMLButtonElement>('print-one');
+const printAll = $<HTMLButtonElement>('print-all');
+const downloadOne = $<HTMLButtonElement>('download-one');
+const downloadAll = $<HTMLButtonElement>('download-all');
+const outputStatus = $('output-status');
 
 const state = {
   doc: null as Document | null,
@@ -156,6 +166,8 @@ function syncTabs(): void {
   tablist.replaceChildren(...state.tabs.map(t => t.tab));
   panels.replaceChildren(...state.tabs.map(t => t.panel));
   tabsBox.hidden = state.tabs.length === 0;
+  printAll.hidden = downloadAll.hidden = state.tabs.length < 2;
+  outputStatus.textContent = '';
   const keep = state.tabs.find(t => t.inst.id === selectedId);
   if (keep) return;
   // The selected tab was removed (or there was none): select its neighbour, or the first.
@@ -218,7 +230,73 @@ function buildFromSelect(): void {
   }
 }
 
+// ---- Print and download ----
+
+/** The score's title: work title, else movement title, else ''. */
+function scoreTitle(): string {
+  const doc = state.doc;
+  const t = (tag: string) => (doc?.getElementsByTagName(tag)[0]?.textContent ?? '').trim();
+  return t('work-title') || t('movement-title');
+}
+
+/** The tabs to print or download; null (and a message) if one of them has no part yet. */
+function readyTabs(all: boolean): TargetTab[] | null {
+  const tabs = all ? state.tabs : state.tabs.filter(t => t.selected);
+  if (tabs.length === 0 || tabs.some(t => !t.output)) {
+    outputStatus.textContent = all
+      ? "Some of the new parts aren't ready yet. Check the tabs above for a message."
+      : "This part isn't ready yet. Check the message above.";
+    return null;
+  }
+  outputStatus.textContent = '';
+  return tabs;
+}
+
+async function print(all: boolean): Promise<void> {
+  const tabs = readyTabs(all);
+  if (!tabs) return;
+  const title = scoreTitle() || 'Untitled';
+  const original = state.parts.find(p => p.id === partSel.value)?.name || state.from?.name || '';
+  outputStatus.textContent = 'Getting the pages ready…';
+  try {
+    await printParts(tabs.map(t => ({
+      title: original ? `${title}: ${t.inst.name} (from ${original})` : `${title}: ${t.inst.name}`,
+      xml: t.output!,
+    })), paperSel.value as Paper);
+    outputStatus.textContent = '';
+  } catch {
+    outputStatus.textContent = "We couldn't get the pages ready to print. Try downloading the part instead.";
+  }
+}
+
+async function download(all: boolean): Promise<void> {
+  const tabs = readyTabs(all);
+  if (!tabs) return;
+  const title = scoreTitle();
+  const files = tabs.map(t => ({ name: partFileName(title, t.inst), xml: t.output! }));
+  if (!all) {
+    downloadBlob(new Blob([files[0].xml], { type: 'application/vnd.recordare.musicxml+xml' }), files[0].name);
+    return;
+  }
+  downloadBlob(await zipParts(files), zipFileName(title));
+}
+
+function setupPaper(): void {
+  let saved: string | null = null;
+  try { saved = localStorage.getItem(PAPER_KEY); } catch { /* storage blocked */ }
+  paperSel.value = saved === 'Letter' || saved === 'A4' ? saved : LETTER_LANGS.includes(navigator.language) ? 'Letter' : 'A4';
+  paperSel.addEventListener('change', () => {
+    try { localStorage.setItem(PAPER_KEY, paperSel.value); } catch { /* storage blocked */ }
+  });
+}
+
 // ---- Wiring ----
+
+setupPaper();
+printOne.addEventListener('click', () => void print(false));
+printAll.addEventListener('click', () => void print(true));
+downloadOne.addEventListener('click', () => void download(false));
+downloadAll.addEventListener('click', () => void download(true));
 
 buildFromSelect();
 buildTargets();

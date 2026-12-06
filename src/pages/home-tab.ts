@@ -63,6 +63,11 @@ export class TargetTab {
     this.panel.append(row, this.notes, this.status, this.sheet);
   }
 
+  /** The new part as MusicXML text, or null while it can't be made. */
+  get output(): string | null {
+    return this.xml;
+  }
+
   get selected(): boolean {
     return this.tab.getAttribute('aria-selected') === 'true';
   }

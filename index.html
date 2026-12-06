@@ -34,6 +34,14 @@
 <section id="results" aria-label="New parts" hidden>
   <div id="tablist" class="tabs" role="tablist" aria-label="New parts"></div>
   <div id="panels"></div>
+  <div class="output" id="output">
+    <div class="field"><label for="paper">Paper</label><select id="paper"><option value="Letter">Letter</option><option value="A4">A4</option></select></div>
+    <button type="button" class="btn pri" id="print-one">Print this part</button>
+    <button type="button" class="btn" id="print-all">Print all</button>
+    <button type="button" class="btn" id="download-one">Download this part</button>
+    <button type="button" class="btn" id="download-all">Download all (.zip)</button>
+  </div>
+  <p id="output-status" class="output-status" role="status"></p>
 </section>
 </main>
 <script type="module" src="./src/pages/home.ts"></script>

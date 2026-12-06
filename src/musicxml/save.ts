@@ -12,10 +12,16 @@ export function serialize(doc: Document): string {
   return s;
 }
 
+const clean = (s: string) =>
+  s.replace(/♭/g, '-flat').replace(/♯/g, '-sharp').replace(/[/\\:*?"<>|]/g, '').replace(/\s+/g, ' ').trim();
+const cleanTitle = (title: string) => clean(title) || 'Untitled';
+
 export function partFileName(title: string, inst: Instrument): string {
-  const clean = (s: string) =>
-    s.replace(/♭/g, '-flat').replace(/♯/g, '-sharp').replace(/[/\\:*?"<>|]/g, '').replace(/\s+/g, ' ').trim();
-  return `${clean(title)} - ${clean(inst.name)}.musicxml`;
+  return `${cleanTitle(title)} - ${clean(inst.name)}.musicxml`;
+}
+
+export function zipFileName(title: string): string {
+  return `${cleanTitle(title)} - transposed parts.zip`;
 }
 
 export async function zipParts(files: { name: string; xml: string }[]): Promise<Blob> {
