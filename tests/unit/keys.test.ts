@@ -16,3 +16,11 @@ test('keyName', () => {
   expect(keyName(-2, 'minor')).toBe('G minor');
   expect(keyName(6)).toBe('F♯ major');
 });
+test('keyName past seven sharps or flats (theoretical keys)', () => {
+  expect(keyName(9)).toBe('D♯ major');
+  expect(keyName(-8)).toBe('F♭ major');
+  expect(keyName(14)).toBe('C𝄪 major');
+  expect(keyName(7)).toBe('C♯ major');
+  expect(keyName(-7)).toBe('C♭ major');
+  expect(keyName(9, 'minor')).toBe('B♯ minor');
+});

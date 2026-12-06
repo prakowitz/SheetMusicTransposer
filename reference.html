@@ -10,9 +10,73 @@
 <a class="site-name" href="index.html">Band Transposer</a>
 <nav aria-label="Main"><a href="index.html">Transpose a file</a><a href="reference.html" aria-current="page">Quick reference</a><a href="help.html">Help</a></nav>
 </div></header>
-<main>
+<main class="ref">
 <h1>Quick reference</h1>
+<p class="lede">Pick the two instruments, enter the written notes, and the new notes and key signature appear on the staff.</p>
+
+<div class="converter">
+<section class="sheet" aria-label="Original and transposed parts">
+  <div class="part"><div class="part-head"><h2 id="srcT"></h2><button type="button" data-play="src">Play</button></div><div class="staff" id="srcS"></div></div>
+  <div class="mid" id="mid"></div>
+  <div class="part"><div class="part-head"><h2 id="dstT"></h2><button type="button" data-play="dst">Play</button><button type="button" id="copy">Copy notes</button></div><div class="staff" id="dstS"></div>
+    <p class="copy-msg" id="copyMsg" role="status" aria-live="polite"></p>
+    <div class="range-msg" id="warn" aria-live="polite"></div></div>
+</section>
+
+<section class="ctrl" aria-label="Settings">
+  <div class="pair">
+    <div><label for="from">Written for</label><select id="from"></select></div>
+    <button type="button" class="swap" id="swap" title="Swap instruments" aria-label="Swap instruments">⇄</button>
+    <div><label for="to">Rewrite for</label><select id="to"></select></div>
+  </div>
+  <div><label for="key">Key signature of the original part</label><select id="key"></select></div>
+  <div>
+    <label for="notes">Written notes of the original part</label>
+    <textarea id="notes" spellcheck="false" autocomplete="off" aria-describedby="hint"></textarea>
+    <p class="hint" id="hint">Letter, then # or b, then octave. Middle C is C4. Separate notes with spaces.</p>
+  </div>
+  <div>
+    <div class="kbbar"><button type="button" id="kbL" aria-label="Lower octave">‹</button><span class="lab" id="kbLab"></span><button type="button" id="kbR" aria-label="Higher octave">›</button></div>
+    <div class="kb" id="kb" role="group" aria-label="Piano keyboard: click a key to add a note"></div>
+    <div class="row kb-actions"><button type="button" id="undo">Delete last note</button><button type="button" id="clear">Clear</button></div>
+  </div>
+  <div role="group" aria-labelledby="segLab">
+    <span class="lab" id="segLab">Octave of the new part</span>
+    <div class="seg" id="seg"></div>
+    <p class="hint" id="segHint"></p>
+  </div>
+  <div role="group" aria-labelledby="exLab">
+    <span class="lab" id="exLab">Example tunes</span>
+    <div class="row" id="ex"></div>
+  </div>
+</section>
+</div>
+
+<section class="band how" aria-labelledby="howT">
+  <div>
+    <h2 id="howT"></h2>
+    <div id="howP"></div>
+  </div>
+  <ul class="steps" id="steps"></ul>
+</section>
+
+<section class="all" aria-labelledby="allT">
+  <h2 id="allT">The same part for every instrument in the band</h2>
+  <p class="hint">Each row is written so it sounds like the original, moved by octaves where needed to fit the instrument. Pick a row to show it on the staff.</p>
+  <div class="scroll"><table class="stack" id="tbl"><thead><tr><th scope="col">Instrument</th><th scope="col">Sounds</th><th scope="col">Written key</th><th scope="col">Octave</th><th scope="col">Written notes</th></tr></thead><tbody></tbody></table></div>
+  <p class="foot">Ranges are approximate written ranges for school players; notes outside them show in red. Example tunes are traditional melodies.</p>
+</section>
+
+<section id="keychart" class="keychart" aria-labelledby="kcT">
+  <div class="kc-head">
+    <h2 id="kcT">Key chart for the band room wall</h2>
+    <button type="button" class="btn pri screen-only" id="printChart">Print key chart</button>
+  </div>
+  <p class="hint">Find the concert key on the left; each column is the key signature those instruments read.</p>
+  <div class="scroll"><table class="kc" id="kcTable"></table></div>
+</section>
 </main>
 <script type="module" src="./src/pages/shell.ts"></script>
+<script type="module" src="./src/pages/reference.ts"></script>
 </body>
 </html>

@@ -27,7 +27,7 @@
     "@fontsource/instrument-serif": "^5.3.1",
     "jszip": "^3.10.2",
     "opensheetmusicdisplay": "^3.0.0",
-    "vexflow": "^4.2.3"
+    "vexflow": "4.2.3"
   },
   "private": true,
   "type": "module"

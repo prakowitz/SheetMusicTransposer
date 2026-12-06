@@ -1,5 +1,6 @@
 import { Instrument } from '../music/instruments';
 import { Pitch, midi, pitchName } from '../music/pitch';
+import { bestShiftForMidi } from '../music/notes';
 
 const STEPS = 'CDEFGAB';
 
@@ -34,21 +35,7 @@ export function outOfRange(part: Document, inst: Instrument): { measure: string;
 
 /** Octave shift (0, -1, 1, -2, 2 in that order of preference) that puts the most notes in range. */
 export function bestOctaveShift(source: Document, from: Instrument, to: Instrument): number {
-  const r = to.range;
-  if (!r) return 0;
-  const ms = writtenNotes(source).map(n => n.midi);
-  if (!ms.length) return 0;
-  const base = from.transpose.semis - to.transpose.semis;
-  let best = 0;
-  let bestCount = -1;
-  for (const shift of [0, -1, 1, -2, 2]) {
-    const count = ms.filter(m => {
-      const t = m + base + 12 * shift;
-      return t >= r.low && t <= r.high;
-    }).length;
-    if (count > bestCount) { best = shift; bestCount = count; }
-  }
-  return best;
+  return bestShiftForMidi(writtenNotes(source).map(n => n.midi), from, to);
 }
 
 export function summarizeRange(list: { measure: string; name: string; high: boolean }[], inst: Instrument): string {

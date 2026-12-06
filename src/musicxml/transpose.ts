@@ -13,8 +13,6 @@ export interface TransposeResult {
 type Plan = { interval: Interval; fifths: number; respelled: boolean };
 
 const STEPS = 'CDEFGAB';
-const SYM: Record<number, string> = { [-2]: '𝄫', [-1]: '♭', 0: '', 1: '♯', 2: '𝄪' };
-const mod = (a: number, n: number) => ((a % n) + n) % n;
 
 const kids = (el: Element, tag: string): Element[] => Array.from(el.children).filter(c => c.nodeName === tag);
 const kid = (el: Element, tag: string): Element | undefined => kids(el, tag)[0];
@@ -22,14 +20,6 @@ const kidText = (el: Element, tag: string): string | null => {
   const c = kid(el, tag);
   return c ? (c.textContent ?? '').trim() : null;
 };
-
-/** keyName, extended past 7 sharps/flats (e.g. G♯ major) so a notice never shows '?'. */
-function nameOfKey(fifths: number, mode: 'major' | 'minor'): string {
-  if (Math.abs(fifths) <= 7) return keyName(fifths, mode);
-  const f = mode === 'minor' ? fifths + 3 : fifths; // a minor key's tonic is its relative major's 6th
-  const tonic = STEPS[mod(4 * f, 7)] + (SYM[Math.floor((f + 1) / 7)] ?? '?');
-  return `${tonic} ${mode}`;
-}
 
 /** Set (or create, right after `after`) a child with the given text; remove it when text is null. */
 function setChild(parent: Element, tag: string, value: string | null, after: Element): void {
@@ -181,8 +171,8 @@ export function transposePart(part: Document, o: TransposeOptions): TransposeRes
               const mode = kidText(key, 'mode') === 'minor' ? 'minor' : 'major';
               respelledKeys.push({
                 measure: mNum,
-                written: nameOfKey(fifths + intervalFifths(iv), mode),
-                shown: nameOfKey(plan.fifths, mode),
+                written: keyName(fifths + intervalFifths(iv), mode),
+                shown: keyName(plan.fifths, mode),
               });
             }
           }

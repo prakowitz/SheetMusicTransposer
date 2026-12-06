@@ -9,11 +9,12 @@ export function planForKey(iv: Interval, fifths: number): { interval: Interval; 
   return { interval: { steps, semis: iv.semis }, fifths: f, respelled };
 }
 
-// Index = fifths + 7, for fifths -7..7.
-const MAJOR = ['C♭', 'G♭', 'D♭', 'A♭', 'E♭', 'B♭', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F♯', 'C♯'];
-const MINOR = ['A♭', 'E♭', 'B♭', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F♯', 'C♯', 'G♯', 'D♯', 'A♯'];
+const STEPS = 'CDEFGAB';
+const SYM: Record<number, string> = { [-2]: '𝄫', [-1]: '♭', 0: '', 1: '♯', 2: '𝄪' };
+const mod = (a: number, n: number) => ((a % n) + n) % n;
 
+/** "B♭ major", "G minor"; also names theoretical keys past 7 sharps or flats (e.g. D♯ major). */
 export function keyName(fifths: number, mode: 'major' | 'minor' = 'major'): string {
-  const tonic = (mode === 'major' ? MAJOR : MINOR)[fifths + 7];
-  return `${tonic ?? '?'} ${mode}`;
+  const f = mode === 'minor' ? fifths + 3 : fifths; // a minor key's tonic is its relative major's 6th
+  return `${STEPS[mod(4 * f, 7)]}${SYM[Math.floor((f + 1) / 7)] ?? '?'} ${mode}`;
 }
