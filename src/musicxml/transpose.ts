@@ -1,4 +1,4 @@
-import { Interval, Pitch, transposePitch, intervalFifths } from '../music/pitch';
+import { Interval, Pitch, transposePitch, intervalFifths, midi, spellMidi } from '../music/pitch';
 import { planForKey, keyName } from '../music/keys';
 import { Instrument, partInterval } from '../music/instruments';
 import { respellAccidentals } from './accidentals';
@@ -41,8 +41,30 @@ function setChild(parent: Element, tag: string, value: string | null, after: Ele
   after.after(el);
 }
 
+/**
+ * transposePitch, made safe for fractional (quarter-tone) alters, which can make it throw.
+ * Falls back to spelling the nearest semitone and adding the leftover fraction back as alter.
+ * Returns null (leave the pitch as written) if even that cannot be spelled.
+ */
+function transposeSafely(p: Pitch, plan: Plan, onQuarterTone: () => void): Pitch | null {
+  try {
+    return transposePitch(p, plan.interval, plan.fifths);
+  } catch (e) {
+    if (Number.isInteger(p.alter)) throw e;
+    onQuarterTone();
+    try {
+      const m = midi(p) + plan.interval.semis;
+      const q = spellMidi(Math.round(m), plan.fifths);
+      const alter = q.alter + (m - Math.round(m));
+      return Math.abs(alter) <= 2 ? { ...q, alter } : null;
+    } catch {
+      return null;
+    }
+  }
+}
+
 /** Move a step/alter pair (note pitch or chord-symbol root/bass) and write it back. */
-function movePitchElements(parent: Element, stepTag: string, alterTag: string, octaveTag: string | null, plan: Plan): void {
+function movePitchElements(parent: Element, stepTag: string, alterTag: string, octaveTag: string | null, plan: Plan, onQuarterTone: () => void): void {
   const stepEl = kid(parent, stepTag);
   if (!stepEl) return;
   const step = STEPS.indexOf((stepEl.textContent ?? '').trim().toUpperCase());
@@ -50,7 +72,8 @@ function movePitchElements(parent: Element, stepTag: string, alterTag: string, o
   const alter = Number(kidText(parent, alterTag) ?? 0) || 0;
   const octEl = octaveTag ? kid(parent, octaveTag) : undefined;
   const octave = octEl ? parseInt(octEl.textContent ?? '4', 10) : 4;
-  const p: Pitch = transposePitch({ step, alter, octave }, plan.interval, plan.fifths);
+  const p = transposeSafely({ step, alter, octave }, plan, onQuarterTone);
+  if (!p) return;
   stepEl.textContent = STEPS[p.step];
   stepEl.removeAttribute('text'); // display text would still show the old letter
   setChild(parent, alterTag, p.alter === 0 ? null : String(p.alter), stepEl);
@@ -112,6 +135,13 @@ export function transposePart(part: Document, o: TransposeOptions): TransposeRes
     if (nameEl) nameEl.textContent = newName;
     else sp.insertBefore(Object.assign(doc.createElement('part-name'), { textContent: newName }), sp.firstChild);
     kid(sp, 'part-name-display')?.remove(); // would override the new name on screen
+    const abbr = kid(sp, 'part-abbreviation');
+    if (abbr) abbr.textContent = o.to.name; // never leave e.g. 'Tpt.' on an alto part
+    kid(sp, 'part-abbreviation-display')?.remove();
+    for (const si of kids(sp, 'score-instrument')) {
+      const instName = kid(si, 'instrument-name');
+      if (instName) instName.textContent = o.to.name;
+    }
   }
 
   for (const partEl of Array.from(doc.documentElement.children).filter(c => c.nodeName === 'part')) {
@@ -125,6 +155,10 @@ export function transposePart(part: Document, o: TransposeOptions): TransposeRes
 
     for (const measure of kids(partEl, 'measure')) {
       const mNum = measure.getAttribute('number') ?? '?';
+      const quarterTone = () => {
+        const w = `Measure ${mNum}: quarter-tone note left as written — check this part.`;
+        if (!warnings.includes(w)) warnings.push(w);
+      };
       for (const el of Array.from(measure.children)) {
         if (el.nodeName === 'attributes') {
           for (const key of kids(el, 'key')) {
@@ -168,11 +202,11 @@ export function transposePart(part: Document, o: TransposeOptions): TransposeRes
           }
         } else if (el.nodeName === 'note') {
           const pitch = kid(el, 'pitch');
-          if (pitch) movePitchElements(pitch, 'step', 'alter', 'octave', planFor(staffOf(el)));
+          if (pitch) movePitchElements(pitch, 'step', 'alter', 'octave', planFor(staffOf(el)), quarterTone);
         } else if (el.nodeName === 'harmony') {
           const plan = planFor(staffOf(el));
-          for (const root of kids(el, 'root')) movePitchElements(root, 'root-step', 'root-alter', null, plan);
-          for (const bass of kids(el, 'bass')) movePitchElements(bass, 'bass-step', 'bass-alter', null, plan);
+          for (const root of kids(el, 'root')) movePitchElements(root, 'root-step', 'root-alter', null, plan, quarterTone);
+          for (const bass of kids(el, 'bass')) movePitchElements(bass, 'bass-step', 'bass-alter', null, plan, quarterTone);
         }
       }
     }

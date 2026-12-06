@@ -118,3 +118,45 @@ test('minor mode is named as minor', async () => {
   const r = transposePart(d, fluteToAlto);
   expect(r.respelledKeys).toEqual([{ measure: '1', written: 'A♯ minor', shown: 'B♭ minor' }]);
 });
+
+test('part abbreviation and instrument name come from the target', async () => {
+  const d = parse(`<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>Trumpet in B♭</part-name><part-abbreviation>Tpt.</part-abbreviation>
+    <part-abbreviation-display><display-text>Tpt.</display-text></part-abbreviation-display>
+    <score-instrument id="P1-I1"><instrument-name>Trumpet in B♭</instrument-name></score-instrument></score-part></part-list>
+  <part id="P1"><measure number="1"><attributes><divisions>1</divisions><key><fifths>0</fifths></key></attributes>${n('C', 5)}</measure></part>
+</score-partwise>`);
+  const r = transposePart(d, opts);
+  expect(text(r.doc, 'part-abbreviation')).toBe('E♭ Alto Sax');
+  expect(r.doc.querySelector('part-abbreviation-display')).toBeNull();
+  expect(text(r.doc, 'score-instrument instrument-name')).toBe('E♭ Alto Sax');
+  expect(serialize(r.doc)).not.toContain('Tpt.');
+});
+
+test('a quarter-tone note never throws: transposed where possible, with a warning', async () => {
+  // B three-quarter-sharp up a perfect 5th is F with alter 2.5, which no accidental can show.
+  const d = inline('<key><fifths>0</fifths></key>',
+    '<note><pitch><step>B</step><alter>1.5</alter><octave>4</octave></pitch><duration>4</duration></note>' + n('C', 5));
+  let r!: ReturnType<typeof transposePart>;
+  expect(() => { r = transposePart(d, opts); }).not.toThrow();
+  const p = r.doc.querySelector('note > pitch')!;
+  expect(p.querySelector('step')!.textContent).toBe('G'); // F𝄪 + quarter tone = G quarter-sharp
+  expect(p.querySelector('alter')!.textContent).toBe('0.5');
+  expect(p.querySelector('octave')!.textContent).toBe('5');
+  expect(notes(r.doc)[1]).toBe('G5');
+  expect(r.warnings).toEqual(['Measure 1: quarter-tone note left as written — check this part.']);
+});
+
+test('a quarter-tone note that letter arithmetic can spell just moves', async () => {
+  const d = inline('<key><fifths>0</fifths></key>', '<note><pitch><step>C</step><alter>0.5</alter><octave>5</octave></pitch><duration>4</duration></note>');
+  const r = transposePart(d, opts);
+  const p = r.doc.querySelector('note > pitch')!;
+  expect(p.querySelector('step')!.textContent).toBe('G');
+  expect(p.querySelector('alter')!.textContent).toBe('0.5');
+});
+
+test('chord notes and grace notes are transposed', async () => {
+  const d = inline('<key><fifths>0</fifths></key>',
+    n('D', 5, '').replace('<pitch>', '<grace/><pitch>').replace('<duration>4</duration>', '') + n('C', 5) + n('E', 5).replace('<note>', '<note><chord/>'));
+  expect(notes(transposePart(d, opts).doc)).toEqual(['A5', 'G5', 'B5']);
+});
