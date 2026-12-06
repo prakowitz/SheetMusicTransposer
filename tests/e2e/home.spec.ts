@@ -235,3 +235,15 @@ test('instrument families fold up on phones and count what is ticked', async ({ 
     await expect(jump).toBeHidden();
   }
 });
+
+test('a part name that disagrees with its transposition is pointed out', async ({ page }) => {
+  await page.goto('/');
+  const src = fs.readFileSync(`${FIX}/trumpet-ode.musicxml`, 'utf8').replace('<part-name>Trumpet in B♭</part-name>', '<part-name>Alto Saxophone</part-name>');
+  await upload(page, 'odd-name.musicxml', src);
+  await expect(page.getByLabel('Written for')).toHaveValue('cl'); // the file's B♭ transposition wins
+  await expect(page.locator('#from-note')).toContainText("The part's name and its transposition don't agree. Please check.");
+  // A file whose name and transposition agree says nothing of the sort.
+  await page.setInputFiles('input[type=file]', `${FIX}/trumpet-ode.musicxml`);
+  await expect(page.getByLabel('Written for')).toHaveValue('tpt');
+  await expect(page.locator('#from-note')).not.toContainText("don't agree");
+});

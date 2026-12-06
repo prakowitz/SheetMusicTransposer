@@ -47,3 +47,59 @@ test('added rows have exact transposes', () => {
   };
   for (const [id, [steps, semis]] of Object.entries(want)) expect(getInstrument(id).transpose, id).toEqual({ steps, semis });
 });
+
+// I-1: the file's own <transpose> and the key named in the part name win over a loose name match.
+import { detectInstrumentWithReason } from '../../src/music/instruments';
+const BB = { steps: -1, semis: -2 };
+const BCL = { steps: -8, semis: -14 };
+const F = { steps: -4, semis: -7 };
+
+test('a key in the name that is not the instrument key asks the user', () => {
+  for (const n of ['Trumpet in C', 'C Trumpet', 'Clarinet in A', 'A Clarinet', 'Horn in D', 'Trumpet in D 1']) {
+    expect(detectInstrument(n, null), n).toBeNull();
+  }
+  // Matching keys (and "in C" on a C instrument) are fine.
+  expect(detectInstrument('Flute in C', null)?.id).toBe('flute');
+  expect(detectInstrument('Bb Trumpet', null)?.id).toBe('tpt');
+  expect(detectInstrument('F Horn', null)?.id).toBe('hn');
+  expect(detectInstrument('Eb Alto Sax', null)?.id).toBe('asax');
+  expect(detectInstrument('B♭ Clarinet 2', null)?.id).toBe('cl');
+  expect(detectInstrument('Clarinet in B♭', null)?.id).toBe('cl');
+  expect(detectInstrument('Piccolo in C', null)?.id).toBe('picc');
+});
+
+test('piccolo and flute patterns do not catch other instruments', () => {
+  for (const n of ['Piccolo Trumpet', 'Alto Flute', 'Bass Flute', 'Piccolo Trumpet in B♭']) expect(detectInstrument(n, null), n).toBeNull();
+  expect(detectInstrument('Piccolo', null)?.id).toBe('picc');
+  expect(detectInstrument('Flute 1', null)?.id).toBe('flute');
+  expect(detectInstrument('Fl. 2', null)?.id).toBe('flute');
+});
+
+test('B. Cl. and Bs. Cl. are bass clarinet', () => {
+  expect(detectInstrument('B. Cl.', null)?.id).toBe('bcl');
+  expect(detectInstrument('Bs. Cl.', null)?.id).toBe('bcl');
+  expect(detectInstrument('B. Cl.', BCL)?.id).toBe('bcl');
+  expect(detectInstrument('Bs. Cl.', BCL)?.id).toBe('bcl');
+  expect(detectInstrument('Bb Cl.', null)?.id).toBe('cl');
+});
+
+test('with a transpose, a name match counts only if its transposition agrees', () => {
+  expect(detectInstrument('Trumpet in C', { steps: 0, semis: 0 })?.id).toBe('concert');
+  expect(detectInstrument('Clarinet', BCL)?.id).toBe('bcl');
+  expect(detectInstrument('Horn in D', F)?.id).toBe('hn');
+  expect(detectInstrument('Alto Flute', null)).toBeNull();
+  expect(detectInstrument('Alto Flute', { steps: -3, semis: -5 })).toBeNull();
+  expect(detectInstrument('Trumpet', BB)?.id).toBe('tpt');
+  expect(detectInstrument('Cornet', BB)?.id).toBe('cornet');
+});
+
+test('detectInstrumentWithReason flags a name and transposition that disagree', () => {
+  expect(detectInstrumentWithReason('Trumpet', BB)).toEqual({ instrument: detectInstrument('Trumpet', BB), mismatch: false });
+  expect(detectInstrumentWithReason('Trumpet', null).mismatch).toBe(false);
+  expect(detectInstrumentWithReason('Part 3', BB).mismatch).toBe(false);
+  const bad = detectInstrumentWithReason('Alto Saxophone', BB);
+  expect(bad.mismatch).toBe(true);
+  expect(bad.instrument?.id).toBe('cl'); // the file's own transposition wins
+  expect(detectInstrumentWithReason('Clarinet in A', BB).mismatch).toBe(true);
+  expect(detectInstrumentWithReason('Trumpet in C', { steps: 0, semis: 0 }).mismatch).toBe(false);
+});

@@ -20,6 +20,7 @@ const STORE_KEY = 'bt:targets';
 const MAX_BYTES = 20 * 1024 * 1024;
 const narrow = matchMedia('(max-width: 600px)');
 const PAPER_KEY = 'bt:paper';
+const PICK = "We couldn't tell; please pick.";
 const LETTER_LANGS = ['en-US', 'en-CA', 'es-MX', 'fr-CA'];
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -162,14 +163,16 @@ function choosePart(): void {
   state.source = extractPart(state.doc, info.id);
   state.sourceInfo = info;
   fromSel.querySelector('option[value=""]')?.remove();
+  const disagree = info.mismatch ? " The part's name and its transposition don't agree. Please check." : '';
   if (info.detected) {
     fromSel.value = info.detected.id;
-    fromNote.textContent = '(our best guess from the file; change it if it’s wrong)';
+    fromNote.textContent = (info.mismatch ? '(our best guess from the file)' : '(our best guess from the file; change it if it’s wrong)') + disagree;
   } else {
     fromSel.prepend(Object.assign(document.createElement('option'), { value: '', textContent: 'Pick one…' }));
     fromSel.value = '';
-    fromNote.textContent = "We couldn't tell; please pick";
+    fromNote.textContent = PICK + disagree;
   }
+  fromNote.classList.toggle('mismatch', info.mismatch);
   chooseFrom();
 }
 
@@ -177,7 +180,7 @@ function chooseFrom(): void {
   state.from = fromSel.value ? getInstrument(fromSel.value) : null;
   if (state.from) {
     fromSel.querySelector('option[value=""]')?.remove();
-    if (fromNote.textContent?.startsWith('We couldn')) fromNote.textContent = '';
+    if (fromNote.textContent?.startsWith(PICK)) fromNote.textContent = fromNote.textContent.slice(PICK.length).trim();
   }
   const src = currentSource();
   for (const t of state.tabs) t.setSource(src);

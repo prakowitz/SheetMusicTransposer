@@ -35,3 +35,12 @@ test('extractPart unknown id throws', async () => {
   const doc = await load('band-score.musicxml');
   expect(() => extractPart(doc, 'nope')).toThrow();
 });
+test('a name that disagrees with the transposition is flagged', async () => {
+  const doc = await load('trumpet-ode.musicxml');
+  doc.querySelector('part-name')!.textContent = 'Alto Saxophone';
+  const [p] = listParts(doc);
+  expect(p.detected?.id).toBe('cl'); // the file's B♭ transposition wins
+  expect(p.mismatch).toBe(true);
+  const [ok] = listParts(await load('trumpet-ode.musicxml'));
+  expect(ok.mismatch).toBe(false);
+});

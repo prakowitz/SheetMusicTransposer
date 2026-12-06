@@ -1,5 +1,5 @@
 import { Interval } from '../music/pitch';
-import { Instrument, detectInstrument } from '../music/instruments';
+import { Instrument, detectInstrumentWithReason } from '../music/instruments';
 
 export interface PartInfo {
   id: string;
@@ -7,6 +7,8 @@ export interface PartInfo {
   transpose: Interval | null;
   pitched: boolean;
   detected: Instrument | null;
+  /** The part's name and its <transpose> point to different instruments. */
+  mismatch: boolean;
 }
 
 const childText = (el: Element | null, tag: string): string | null => {
@@ -34,7 +36,8 @@ export function listParts(doc: Document): PartInfo[] {
     const body = bodies.get(id) ?? null;
     const transpose = body ? readTranspose(body) : null;
     const pitched = body ? body.getElementsByTagName('pitch').length > 0 : false;
-    return { id, name, transpose, pitched, detected: detectInstrument(name, transpose) };
+    const { instrument, mismatch } = detectInstrumentWithReason(name, transpose);
+    return { id, name, transpose, pitched, detected: instrument, mismatch };
   });
 }
 

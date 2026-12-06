@@ -47,6 +47,7 @@ main{max-width:1240px;margin:0 auto;padding:clamp(20px,3vw,40px) max(5vw,16px)}
 .home label,.home legend{font-weight:600}
 .home select{font:inherit;min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);max-width:100%}
 .from-note{margin:0 0 10px;color:var(--mute);font-size:15px}
+.from-note.mismatch{color:light-dark(#9b0f27,#ff7a8e)}
 .targets{border:0;padding:0;margin:22px 0 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:10px 20px}
 .targets>legend{font-size:18px;margin-bottom:8px;padding:0}
 .family{border:1px solid var(--line);border-radius:8px;padding:8px 12px 10px;margin:0}
