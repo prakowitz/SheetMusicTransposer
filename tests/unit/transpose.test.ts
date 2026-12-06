@@ -228,3 +228,43 @@ test('chord notes and grace notes are transposed', async () => {
     n('D', 5, '').replace('<pitch>', '<grace/><pitch>').replace('<duration>4</duration>', '') + n('C', 5) + n('E', 5).replace('<note>', '<note><chord/>'));
   expect(notes(transposePart(d, opts).doc)).toEqual(['A5', 'G5', 'B5']);
 });
+
+test('stems are removed so the renderer picks the direction for the new pitches', () => {
+  const d = inline('<key><fifths>0</fifths></key>', n('C', 5, '<stem>down</stem>') + n('E', 4, '<stem>up</stem>'));
+  const r = transposePart(d, opts);
+  expect(r.doc.querySelector('stem')).toBeNull();
+  expect(notes(r.doc)).toEqual(['G5', 'B4']);
+});
+
+/** A part with no <key> at all (some exports leave it out for C major). */
+const noKey = (attrs: string | null) => parse(`<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>Flute</part-name></score-part></part-list>
+  <part id="P1"><measure number="1">${attrs === null ? '' : `<attributes>${attrs}</attributes>`}${n('C', 5)}</measure><measure number="2">${n('D', 5)}</measure></part>
+</score-partwise>`);
+
+test('a part with no key signature gets one, in schema order', () => {
+  const r = transposePart(noKey('<divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef>'), fluteToAlto);
+  expect(keys(r.doc)).toEqual([3]); // concert C major → A major for alto sax
+  const attrs = r.doc.querySelector('attributes')!;
+  expect(Array.from(attrs.children).map(c => c.nodeName)).toEqual(['divisions', 'key', 'time', 'clef', 'transpose']);
+  expect(notes(r.doc)).toEqual(['A5', 'B5']);
+});
+
+test('a part with no attributes at all gets a key in a new <attributes>', () => {
+  const r = transposePart(noKey(null), { from: I('flute'), to: I('cl'), octaveShift: 0 });
+  expect(keys(r.doc)).toEqual([2]); // D major for B♭ clarinet
+  const m1 = r.doc.querySelector('measure')!;
+  expect(m1.firstElementChild!.nodeName).toBe('attributes');
+  expect(Array.from(m1.firstElementChild!.children).map(c => c.nodeName)).toEqual(['key', 'transpose']);
+});
+
+test('an ornament accidental is left as written, with a warning', () => {
+  const trill = '<notations><ornaments><trill-mark/><accidental-mark>sharp</accidental-mark></ornaments></notations>';
+  const d = parse(`<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>Trumpet</part-name></score-part></part-list>
+  <part id="P1"><measure number="1"><attributes><divisions>1</divisions><key><fifths>0</fifths></key></attributes>${n('C', 5)}</measure>
+  <measure number="2">${n('C', 5, trill)}</measure></part></score-partwise>`);
+  const r = transposePart(d, opts);
+  expect(r.warnings).toEqual(['Measure 2: ornament accidental left as written — check it.']);
+  expect(text(r.doc, 'accidental-mark')).toBe('sharp');
+});

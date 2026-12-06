@@ -154,3 +154,35 @@ test('a source natural with nothing to cancel in the previous bar is removed', (
   respellAccidentals(d);
   expect(accidentalsInMeasure(d, '2')).toEqual([null]);
 });
+
+// M-1: accidentals follow the order the notes are heard in, not the order they are written in the file.
+const twoVoices = (v1: string, v2: string) => parse(`<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>Flute</part-name></score-part></part-list>
+  <part id="P1"><measure number="1"><attributes><divisions>1</divisions><key><fifths>0</fifths></key></attributes>
+  ${v1}<backup><duration>4</duration></backup>${v2}</measure></part></score-partwise>`);
+const fs1 = (alter: number, dur: number, voice: number, acc = '') =>
+  `<note><pitch><step>F</step>${alter ? `<alter>${alter}</alter>` : ''}<octave>5</octave></pitch><duration>${dur}</duration><voice>${voice}</voice>${acc}</note>`;
+const rest = (dur: number, voice: number) => `<note><rest/><duration>${dur}</duration><voice>${voice}</voice></note>`;
+
+test('a sharp on beat 1 in voice 2 is marked even though voice 1 writes beat 4 first', () => {
+  // Voice 1: rest for 3 beats, F♯ on beat 4. Voice 2: F♯ on beat 1, then rests.
+  const d = twoVoices(rest(3, 1) + fs1(1, 1, 1, '<accidental>sharp</accidental>'), fs1(1, 1, 2) + rest(3, 2));
+  respellAccidentals(d);
+  expect(accidentalsInMeasure(d, '1')).toEqual([null, 'sharp']); // [beat 4 (v1), beat 1 (v2)] in file order
+});
+
+test('a natural on beat 1 then a sharp on beat 4 are both marked in time order', () => {
+  const d = twoVoices(rest(3, 1) + fs1(1, 1, 1), fs1(0, 1, 2) + rest(3, 2));
+  respellAccidentals(d);
+  expect(accidentalsInMeasure(d, '1')).toEqual(['sharp', null]);
+});
+
+test('<forward> and chords move time correctly', () => {
+  const d = parse(`<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>Flute</part-name></score-part></part-list>
+  <part id="P1"><measure number="1"><attributes><divisions>1</divisions><key><fifths>0</fifths></key></attributes>
+  <forward><duration>2</duration></forward>${fs1(1, 1, 1)}<note><chord/><pitch><step>A</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice></note>
+  <backup><duration>3</duration></backup>${fs1(1, 1, 2)}</measure></part></score-partwise>`);
+  respellAccidentals(d);
+  expect(accidentalsInMeasure(d, '1')).toEqual([null, null, 'sharp']); // the beat-1 F♯ (written last) carries the sharp
+});

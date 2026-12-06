@@ -93,16 +93,36 @@ function fillTranspose(t: Element, iv: Interval): void {
 // Elements that come after <transpose> inside <attributes> (MusicXML 4.0 schema order).
 const AFTER_TRANSPOSE = ['for-part', 'directive', 'measure-style'];
 
-function insertTranspose(part: Element, iv: Interval): void {
-  const doc = part.ownerDocument;
+// Elements that come after <key> inside <attributes> (MusicXML 4.0 schema order).
+const AFTER_KEY = ['time', 'staves', 'part-symbol', 'instruments', 'clef', 'staff-details', 'transpose', ...AFTER_TRANSPOSE];
+
+/** The first measure's <attributes>, created (before the music) if missing. */
+function firstAttributes(part: Element): Element | null {
   const firstMeasure = kid(part, 'measure');
-  if (!firstMeasure) return;
+  if (!firstMeasure) return null;
   let attrs = kid(firstMeasure, 'attributes');
   if (!attrs) {
-    attrs = doc.createElement('attributes');
+    attrs = part.ownerDocument.createElement('attributes');
     const firstMusic = Array.from(firstMeasure.children).find(c => c.nodeName !== 'print');
     firstMeasure.insertBefore(attrs, firstMusic ?? null);
   }
+  return attrs;
+}
+
+/** A part with no key signature is in C (or concert C): give it <key><fifths>0</fifths></key> to transpose. */
+function insertPlainKey(part: Element): void {
+  const attrs = firstAttributes(part);
+  if (!attrs) return;
+  const key = part.ownerDocument.createElement('key');
+  key.appendChild(Object.assign(part.ownerDocument.createElement('fifths'), { textContent: '0' }));
+  const before = Array.from(attrs.children).find(c => AFTER_KEY.includes(c.nodeName));
+  attrs.insertBefore(key, before ?? null);
+}
+
+function insertTranspose(part: Element, iv: Interval): void {
+  const doc = part.ownerDocument;
+  const attrs = firstAttributes(part);
+  if (!attrs) return;
   const t = doc.createElement('transpose');
   fillTranspose(t, iv);
   const before = Array.from(attrs.children).find(c => AFTER_TRANSPOSE.includes(c.nodeName));
@@ -171,6 +191,7 @@ export function transposePart(part: Document, o: TransposeOptions): TransposeRes
     const staffOf = (el: Element): string => kidText(el, 'staff') ?? '1';
     let sawTranspose = false;
     const changedClefStaves = new Set<string>();
+    if (partEl.getElementsByTagName('key').length === 0) insertPlainKey(partEl); // transposed below like any key
 
     for (const measure of kids(partEl, 'measure')) {
       const mNum = measure.getAttribute('number') ?? '?';
@@ -215,6 +236,12 @@ export function transposePart(part: Document, o: TransposeOptions): TransposeRes
         } else if (el.nodeName === 'note') {
           const pitch = kid(el, 'pitch');
           if (pitch) movePitchElements(pitch, 'step', 'alter', 'octave', planFor(staffOf(el)), quarterTone('note'));
+          kid(el, 'stem')?.remove(); // the new pitches may want the other direction; let the renderer choose
+          if (kids(el, 'notations').some(n => n.getElementsByTagName('accidental-mark').length > 0)) {
+            // A trill or turn's accidental depends on the note above or below in the new key: not rewritten.
+            const w = `Measure ${mNum}: ornament accidental left as written — check it.`;
+            if (!warnings.includes(w)) warnings.push(w);
+          }
         } else if (el.nodeName === 'harmony') {
           const plan = planFor(staffOf(el));
           for (const root of kids(el, 'root')) movePitchElements(root, 'root-step', 'root-alter', null, plan, quarterTone('chord symbol'));

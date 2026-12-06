@@ -54,6 +54,34 @@ function setAccidental(note: Element, value: string, keepDisplayAttrs: boolean):
   if (!keepDisplayAttrs) for (const a of OPTIONAL_ATTRS) acc.removeAttribute(a);
 }
 
+const durationOf = (el: Element): number => Number(kidText(el, 'duration') ?? 0) || 0;
+
+/**
+ * A measure's <attributes> and <note> elements in the order they are heard: by onset, found from
+ * <duration>, <backup> and <forward>. Chord notes share the onset of the note before them; grace
+ * notes (no duration) sit at their main note's onset. Equal onsets keep file order.
+ */
+export function inTimeOrder(measure: Element): Element[] {
+  const events: { el: Element; at: number; i: number }[] = [];
+  let pos = 0;
+  let lastOnset = 0;
+  for (const el of Array.from(measure.children)) {
+    if (el.nodeName === 'backup') pos -= durationOf(el);
+    else if (el.nodeName === 'forward') pos += durationOf(el);
+    else if (el.nodeName === 'attributes') events.push({ el, at: pos, i: events.length });
+    else if (el.nodeName === 'note') {
+      const chord = kid(el, 'chord') !== undefined;
+      const at = chord ? lastOnset : pos;
+      events.push({ el, at, i: events.length });
+      if (!chord) {
+        lastOnset = at;
+        if (!kid(el, 'grace')) pos += durationOf(el);
+      }
+    }
+  }
+  return events.sort((a, b) => a.at - b.at || a.i - b.i).map(e => e.el);
+}
+
 /**
  * Recompute <accidental> marks after transposing. Mutates `part` in place.
  * Accidentals last to the barline, per staff and per octave, across voices; notes tied in
@@ -77,7 +105,7 @@ export function respellAccidentals(part: Document): void {
         if (!v) m.set(staff, (v = new Map()));
         return v;
       };
-      for (const el of Array.from(measure.children)) {
+      for (const el of inTimeOrder(measure)) {
         if (el.nodeName === 'attributes') {
           for (const key of kids(el, 'key')) {
             const n = key.getAttribute('number');
