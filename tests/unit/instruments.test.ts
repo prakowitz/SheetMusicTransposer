@@ -27,3 +27,23 @@ test('every instrument has a unique id and sane range', () => {
   expect(INSTRUMENTS.length).toBe(30);
   for (const i of INSTRUMENTS) if (i.range) expect(i.range.low).toBeLessThan(i.range.high);
 });
+
+test('horn-name disambiguation', () => {
+  expect(detectInstrument('Baritone Horn', null)?.id).toBe('euph');
+  expect(detectInstrument('Tenor Horn', null)?.id).toBe('ebhn');
+  expect(detectInstrument('English Horn', null)).toBeNull();
+  expect(detectInstrument('Horn in E♭', null)?.id).toBe('ebhn');
+});
+test('more name detection', () => {
+  expect(detectInstrument('Clarinet in E♭', null)?.id).toBe('ebcl');
+  expect(detectInstrument('Clarinet in Eb', null)?.id).toBe('ebcl');
+  expect(detectInstrument('Contrabass Clarinet', null)?.id).toBe('cbcl');
+  expect(detectInstrument('Contra-Alto Clarinet', null)?.id).toBe('cacl');
+});
+test('added rows have exact transposes', () => {
+  const want: Record<string, [number, number]> = {
+    acl: [-5, -9], cacl: [-12, -21], cbcl: [-15, -26], cornet: [-1, -2], flug: [-1, -2],
+    mello: [-4, -7], ebhn: [-5, -9], timp: [0, 0], marimba: [0, 0],
+  };
+  for (const [id, [steps, semis]] of Object.entries(want)) expect(getInstrument(id).transpose, id).toEqual({ steps, semis });
+});
