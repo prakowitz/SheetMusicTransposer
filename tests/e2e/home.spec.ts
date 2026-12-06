@@ -225,7 +225,8 @@ test('instrument families fold up on phones and count what is ticked', async ({ 
   await page.getByRole('checkbox', { name: 'B♭ Trumpet', exact: true }).check();
   await expect(brass.locator('summary')).toHaveText('Brass (2 ticked)');
   await expect(woodwinds.locator('summary')).toHaveText('Woodwinds (1 ticked)');
-  const jump = page.getByRole('link', { name: 'Go to the new parts ↓' });
+  const jump = page.getByRole('link', { name: 'Go to the new parts', exact: true });
+  await expect(page.locator('#jump span[aria-hidden=true]')).toHaveText('↓');
   if (phone) {
     await expect(jump).toBeVisible();
     await jump.click();

@@ -47,6 +47,7 @@ const state = {
   doc: null as Document | null,
   parts: [] as PartInfo[],
   source: null as Document | null, // the chosen part on its own
+  sourceInfo: null as PartInfo | null, // the part `source` was taken from
   from: null as Instrument | null,
   tabs: [] as TargetTab[],
 };
@@ -132,6 +133,7 @@ function clearFile(): void {
   state.doc = null;
   state.parts = [];
   state.source = null;
+  state.sourceInfo = null;
   state.from = null;
   setup.hidden = true;
   syncTabs();
@@ -141,6 +143,7 @@ function choosePart(): void {
   const info = state.parts.find(p => p.id === partSel.value);
   if (!state.doc || !info) return;
   state.source = extractPart(state.doc, info.id);
+  state.sourceInfo = info;
   fromSel.querySelector('option[value=""]')?.remove();
   if (info.detected) {
     fromSel.value = info.detected.id;
@@ -161,6 +164,19 @@ function chooseFrom(): void {
   }
   const src = currentSource();
   for (const t of state.tabs) t.setSource(src);
+}
+
+/** A new part picked: if it can't be taken out of the score, show nothing from the old one. */
+function onPartChange(): void {
+  try {
+    choosePart();
+    showError(null);
+  } catch {
+    state.source = null;
+    state.sourceInfo = null;
+    for (const t of state.tabs) t.setSource(null);
+    showError("We couldn't read this part. Try another part, or export the file again.");
+  }
 }
 
 const currentSource = (): TabSource | null =>
@@ -282,11 +298,15 @@ function readyTabs(all: boolean): TargetTab[] | null {
   return tabs;
 }
 
+let printing = false; // one print at a time
 async function print(all: boolean): Promise<void> {
+  if (printing) return;
   const tabs = readyTabs(all);
   if (!tabs) return;
   const title = scoreTitle() || 'Untitled';
-  const original = state.parts.find(p => p.id === partSel.value)?.name || state.from?.name || '';
+  const original = state.sourceInfo?.name || state.from?.name || '';
+  printing = true;
+  printOne.disabled = printAll.disabled = true;
   outputStatus.textContent = 'Getting the pages ready…';
   try {
     await printParts(tabs.map(t => ({
@@ -296,6 +316,9 @@ async function print(all: boolean): Promise<void> {
     outputStatus.textContent = '';
   } catch {
     outputStatus.textContent = "We couldn't get the pages ready to print. Try downloading the part instead.";
+  } finally {
+    printing = false;
+    printOne.disabled = printAll.disabled = false;
   }
 }
 
@@ -330,7 +353,7 @@ downloadAll.addEventListener('click', () => void download(true));
 
 buildFromSelect();
 buildTargets();
-partSel.addEventListener('change', choosePart);
+partSel.addEventListener('change', onPartChange);
 fromSel.addEventListener('change', chooseFrom);
 fileInput.addEventListener('change', () => {
   const f = fileInput.files?.[0];

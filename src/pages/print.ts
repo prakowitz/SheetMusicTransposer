@@ -9,8 +9,7 @@ export type Paper = 'Letter' | 'A4';
  */
 export async function printParts(parts: { title: string; xml: string }[], paper: Paper): Promise<void> {
   const root = printRoot();
-  for (const s of root.querySelectorAll<HTMLElement>('.print-sheet')) clearScore(s);
-  root.replaceChildren();
+  clearRoot(root);
   pageStyle().textContent = `@page{size:${paper === 'A4' ? 'A4' : 'letter'} portrait}`;
   root.dataset.paper = paper;
   for (const p of parts) {
@@ -26,8 +25,21 @@ export async function printParts(parts: { title: string; xml: string }[], paper:
   window.print();
 }
 
-// Back to printing the page itself (Ctrl+P) once the parts have gone to the printer.
-addEventListener('afterprint', () => document.documentElement.classList.remove('print-parts'));
+function clearRoot(root: HTMLElement): void {
+  for (const s of root.querySelectorAll<HTMLElement>('.print-sheet')) clearScore(s);
+  root.replaceChildren();
+}
+
+/** Back to printing the page itself (Ctrl+P) once the parts have gone to the printer; free the copy. */
+function donePrinting(): void {
+  if (!document.documentElement.classList.contains('print-parts')) return;
+  document.documentElement.classList.remove('print-parts');
+  const root = document.getElementById('print-root');
+  if (root) clearRoot(root);
+}
+addEventListener('afterprint', donePrinting);
+// Some browsers don't send afterprint; leaving print media means the same thing.
+matchMedia('print').addEventListener('change', e => { if (!e.matches) donePrinting(); });
 
 function printRoot(): HTMLElement {
   let root = document.getElementById('print-root');

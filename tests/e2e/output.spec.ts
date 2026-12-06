@@ -106,3 +106,68 @@ test('a long part runs onto more pages, each page fitting the paper', async ({ p
   const pdf = (await page.pdf({ format: 'Letter' })).toString('latin1');
   expect(pdf.match(/\/Type\s*\/Page[^s]/g)).toHaveLength(osmdPages);
 });
+
+test('a part that cannot be taken out of the score clears the old part and blocks printing', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  // P2's body is wrapped where the part extractor does not look for it.
+  const src = fs.readFileSync(`${FIX}/band-score.musicxml`, 'utf8')
+    .replace('<part id="P2">', '<wrapper><part id="P2">')
+    .replace(/(<part id="P2">[\s\S]*?<\/part>)/, '$1</wrapper>');
+  await page.goto('/');
+  await page.setInputFiles('input[type=file]', { name: 'odd.musicxml', mimeType: 'application/xml', buffer: Buffer.from(src) });
+  await expect(page.getByLabel('Written for')).toHaveValue('flute');
+  await page.evaluate(() => document.querySelectorAll<HTMLDetailsElement>('#targets details').forEach(d => (d.open = true)));
+  await page.getByRole('checkbox', { name: 'E♭ Alto Sax', exact: true }).check();
+  await expect(page.locator('.sheet svg').first()).toBeVisible();
+
+  await page.getByLabel('Part', { exact: true }).selectOption('P2');
+  await expect(page.locator('#load-error')).toHaveText("We couldn't read this part. Try another part, or export the file again.");
+  await expect(page.locator('#load-error')).toHaveAttribute('role', 'alert');
+  await expect(page.locator('.sheet svg')).toHaveCount(0);
+  await page.evaluate(() => { (window as any).print = () => ((window as any).__printed = true); });
+  await page.getByRole('button', { name: 'Print this part' }).click();
+  await expect(page.getByRole('status')).toContainText("isn't ready");
+  expect(await page.evaluate(() => (window as any).__printed)).toBeUndefined();
+  const [dl] = await Promise.all([
+    page.waitForEvent('download', { timeout: 1000 }).catch(() => null),
+    page.getByRole('button', { name: 'Download this part' }).click(),
+  ]);
+  expect(dl).toBeNull();
+
+  // Back to a good part: the message goes, and the header names the part really used.
+  await page.getByLabel('Part', { exact: true }).selectOption('P3');
+  await expect(page.locator('#load-error')).toBeHidden();
+  await expect(page.locator('.sheet svg').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Print this part' }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).__printed)).toBe(true);
+  await expect(page.locator('#print-root .print-head')).toHaveText([/E♭ Alto Sax \(from Alto Saxophone\)$/]);
+  expect(errors).toEqual([]);
+});
+
+test('print clicks are ignored while pages are being prepared, and the print copy is cleared afterwards', async ({ page }) => {
+  await trumpetToAltoAndHorn(page);
+  await page.evaluate(() => { (window as any).print = () => ((window as any).__printed = ((window as any).__printed ?? 0) + 1); });
+  const one = page.getByRole('button', { name: 'Print this part' });
+  const all = page.getByRole('button', { name: 'Print all' });
+  // Two quick clicks: the second lands while the first is still drawing.
+  const disabled = await page.evaluate(() => {
+    const [a, o] = ['print-all', 'print-one'].map(id => document.getElementById(id) as HTMLButtonElement);
+    a.click(); a.click(); o.click();
+    return [a.disabled, o.disabled];
+  });
+  expect(disabled).toEqual([true, true]);
+  await expect.poll(() => page.evaluate(() => (window as any).__printed)).toBe(1);
+  await expect(one).toBeEnabled();
+  await expect(all).toBeEnabled();
+  // On screen the print copy adds no height.
+  expect(await page.locator('#print-root').evaluate(e => e.getBoundingClientRect().height)).toBe(0);
+  // Leaving print mode clears it.
+  await page.emulateMedia({ media: 'print' });
+  // Let a frame pass so the page sees the switch to print (media changes are noticed when rendering).
+  await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await expect(page.locator('#print-root .print-part')).toHaveCount(2);
+  await page.emulateMedia({ media: 'screen' });
+  await expect.poll(() => page.evaluate(() => document.documentElement.classList.contains('print-parts'))).toBe(false);
+  await expect(page.locator('#print-root .print-part')).toHaveCount(0);
+});
