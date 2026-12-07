@@ -39,3 +39,9 @@ test('download keeps the link alive long enough, then frees it', () => {
     URL.createObjectURL = origCreate; URL.revokeObjectURL = origRevoke; click.mockRestore(); vi.useRealTimers();
   }
 });
+test('a long title is cut to 100 characters in file names', () => {
+  const long = 'A'.repeat(150);
+  expect(partFileName(long, I('asax'))).toBe(`${'A'.repeat(100)} - E-flat Alto Sax.musicxml`);
+  expect(zipFileName(long)).toBe(`${'A'.repeat(100)} - transposed parts.zip`);
+  expect(partFileName(`${'B'.repeat(99)} C`, I('asax'))).toBe(`${'B'.repeat(99)} - E-flat Alto Sax.musicxml`); // no trailing space
+});

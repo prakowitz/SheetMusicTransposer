@@ -264,3 +264,15 @@ test('out-of-range notes are red in the preview, but not in the download', async
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download this part' }).click()]);
   expect(fs.readFileSync(await dl.path(), 'utf8')).not.toContain('C4122F');
 });
+
+test('range, warnings and drawing status are announced politely', async ({ page }) => {
+  await page.goto('/');
+  await page.setInputFiles('input[type=file]', `${FIX}/trumpet-ode.musicxml`);
+  await openTargets(page);
+  await page.getByRole('checkbox', { name: 'E♭ Alto Sax', exact: true }).check();
+  const panel = page.getByRole('tabpanel', { name: 'E♭ Alto Sax' });
+  const live = panel.locator('[aria-live="polite"]');
+  await expect(live).toHaveCount(1);
+  await expect(live).toContainText('All notes fit the usual E♭ Alto Sax range (about).');
+  await expect(live.locator('.drawing')).toHaveCount(1);
+});

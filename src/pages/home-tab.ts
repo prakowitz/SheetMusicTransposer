@@ -61,7 +61,11 @@ export class TargetTab {
     this.notes = el('div', { className: 'notes' });
     this.status = el('p', { className: 'drawing', textContent: 'Drawing the music…', hidden: true });
     this.sheet = el('div', { className: 'sheet' });
-    this.panel.append(row, this.notes, this.status, this.sheet);
+    // Range, warnings and "Drawing the music…" are announced as they change.
+    const live = el('div', { className: 'live' });
+    live.setAttribute('aria-live', 'polite');
+    live.append(this.notes, this.status);
+    this.panel.append(row, live, this.sheet);
   }
 
   /** The new part as MusicXML text, or null while it can't be made. */

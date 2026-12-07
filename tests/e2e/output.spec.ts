@@ -40,7 +40,7 @@ test('"all" buttons only with two or more parts', async ({ page }) => {
 });
 
 test('paper size defaults from the language and is remembered', async ({ browser }) => {
-  for (const [locale, want] of [['en-US', 'Letter'], ['en-GB', 'A4']] as const) {
+  for (const [locale, want] of [['en-US', 'Letter'], ['es-US', 'Letter'], ['en-GB', 'A4']] as const) {
     const ctx = await browser.newContext({ locale });
     const page = await ctx.newPage();
     await trumpetToAltoAndHorn(page);
@@ -170,4 +170,20 @@ test('print clicks are ignored while pages are being prepared, and the print cop
   await page.emulateMedia({ media: 'screen' });
   await expect.poll(() => page.evaluate(() => document.documentElement.classList.contains('print-parts'))).toBe(false);
   await expect(page.locator('#print-root .print-part')).toHaveCount(0);
+});
+
+test('a score titled only in its credits uses that title for files and print', async ({ page }) => {
+  const src = fs.readFileSync(`${FIX}/trumpet-ode.musicxml`, 'utf8')
+    .replace(/<work>[\s\S]*?<\/work>/, '')
+    .replace('<part-list>', '<credit page="1"><credit-type>title</credit-type><credit-words>Festive March</credit-words></credit><part-list>');
+  await page.goto('/');
+  await page.setInputFiles('input[type=file]', { name: 'march.musicxml', mimeType: 'application/xml', buffer: Buffer.from(src) });
+  await page.evaluate(() => document.querySelectorAll<HTMLDetailsElement>('#targets details').forEach(d => (d.open = true)));
+  await page.getByRole('checkbox', { name: 'E♭ Alto Sax', exact: true }).check();
+  const [one] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download this part' }).click()]);
+  expect(one.suggestedFilename()).toBe('Festive March - E-flat Alto Sax.musicxml');
+  await page.evaluate(() => { (window as any).print = () => ((window as any).__printed = true); });
+  await page.getByRole('button', { name: 'Print this part' }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).__printed)).toBe(true);
+  await expect(page.locator('#print-root .print-head')).toHaveText(['Festive March: E♭ Alto Sax (from Trumpet in B♭)']);
 });

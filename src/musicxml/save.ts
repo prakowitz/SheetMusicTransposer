@@ -14,7 +14,8 @@ export function serialize(doc: Document): string {
 
 const clean = (s: string) =>
   s.replace(/♭/g, '-flat').replace(/♯/g, '-sharp').replace(/[/\\:*?"<>|]/g, '').replace(/\s+/g, ' ').trim();
-const cleanTitle = (title: string) => clean(title) || 'Untitled';
+const MAX_TITLE = 100;
+const cleanTitle = (title: string) => clean(title).slice(0, MAX_TITLE).trim() || 'Untitled';
 
 export function partFileName(title: string, inst: Instrument): string {
   return `${cleanTitle(title)} - ${clean(inst.name)}.musicxml`;

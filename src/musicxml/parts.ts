@@ -60,3 +60,19 @@ export function extractPart(doc: Document, partId: string): Document {
   root.appendChild(out.importNode(body, true));
   return out;
 }
+
+/**
+ * The score's title: work title, else movement title, else the words of the first credit typed
+ * "title" (or, when no credit has a type, the first credit's words), else ''.
+ */
+export function scoreTitle(doc: Document): string {
+  const first = (tag: string) => (doc.getElementsByTagName(tag)[0]?.textContent ?? '').trim();
+  const direct = first('work-title') || first('movement-title');
+  if (direct) return direct;
+  const credits = Array.from(doc.documentElement.children).filter(c => c.nodeName === 'credit');
+  const typed = credits.some(c => childText(c, 'credit-type') !== null);
+  const credit = typed
+    ? credits.find(c => Array.from(c.children).some(x => x.nodeName === 'credit-type' && (x.textContent ?? '').trim() === 'title'))
+    : credits.find(c => childText(c, 'credit-words'));
+  return credit ? (childText(credit, 'credit-words') ?? '').replace(/\s+/g, ' ').trim() : '';
+}

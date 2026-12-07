@@ -1,7 +1,7 @@
 import './shell';
 import { INSTRUMENTS, getInstrument, type Instrument } from '../music/instruments';
 import { loadMusicXml, LoadError } from '../musicxml/load';
-import { listParts, extractPart, type PartInfo } from '../musicxml/parts';
+import { listParts, extractPart, scoreTitle, type PartInfo } from '../musicxml/parts';
 import { partFileName, zipFileName, zipParts, downloadBlob } from '../musicxml/save';
 import { TargetTab, type TabSource } from './home-tab';
 import { printParts, type Paper } from './print';
@@ -21,7 +21,7 @@ const MAX_BYTES = 20 * 1024 * 1024;
 const narrow = matchMedia('(max-width: 600px)');
 const PAPER_KEY = 'bt:paper';
 const PICK = "We couldn't tell; please pick.";
-const LETTER_LANGS = ['en-US', 'en-CA', 'es-MX', 'fr-CA'];
+const LETTER_LANGS = ['en-US', 'es-US', 'en-CA', 'es-MX', 'fr-CA'];
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const fileInput = $<HTMLInputElement>('file');
@@ -298,12 +298,8 @@ function buildFromSelect(): void {
 
 // ---- Print and download ----
 
-/** The score's title: work title, else movement title, else ''. */
-function scoreTitle(): string {
-  const doc = state.doc;
-  const t = (tag: string) => (doc?.getElementsByTagName(tag)[0]?.textContent ?? '').trim();
-  return t('work-title') || t('movement-title');
-}
+/** The loaded score's title (see scoreTitle in parts.ts), or ''. */
+const currentTitle = (): string => (state.doc ? scoreTitle(state.doc) : '');
 
 /** The tabs to print or download; null (and a message) if one of them has no part yet. */
 function readyTabs(all: boolean): TargetTab[] | null {
@@ -323,7 +319,7 @@ async function print(all: boolean): Promise<void> {
   if (printing) return;
   const tabs = readyTabs(all);
   if (!tabs) return;
-  const title = scoreTitle() || 'Untitled';
+  const title = currentTitle() || 'Untitled';
   const original = state.sourceInfo?.name || state.from?.name || '';
   printing = true;
   printOne.disabled = printAll.disabled = true;
@@ -345,7 +341,7 @@ async function print(all: boolean): Promise<void> {
 async function download(all: boolean): Promise<void> {
   const tabs = readyTabs(all);
   if (!tabs) return;
-  const title = scoreTitle();
+  const title = currentTitle();
   const files = tabs.map(t => ({ name: partFileName(title, t.inst), xml: t.output! }));
   if (!all) {
     downloadBlob(new Blob([files[0].xml], { type: 'application/vnd.recordare.musicxml+xml' }), files[0].name);

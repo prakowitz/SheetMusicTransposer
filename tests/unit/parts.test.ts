@@ -44,3 +44,15 @@ test('a name that disagrees with the transposition is flagged', async () => {
   const [ok] = listParts(await load('trumpet-ode.musicxml'));
   expect(ok.mismatch).toBe(false);
 });
+
+import { scoreTitle } from '../../src/musicxml/parts';
+const score = (head: string) => new DOMParser().parseFromString(`<score-partwise version="4.0">${head}<part-list/></score-partwise>`, 'application/xml');
+test('scoreTitle: work title, then movement title, then the title credit, then the first credit words', () => {
+  expect(scoreTitle(score('<work><work-title> Ode </work-title></work><movement-title>Mvt</movement-title>'))).toBe('Ode');
+  expect(scoreTitle(score('<movement-title>Mvt</movement-title>'))).toBe('Mvt');
+  expect(scoreTitle(score('<credit page="1"><credit-type>composer</credit-type><credit-words>L. van Beethoven</credit-words></credit>'
+    + '<credit page="1"><credit-type>title</credit-type><credit-words>Ode to Joy</credit-words></credit>'))).toBe('Ode to Joy');
+  expect(scoreTitle(score('<credit page="1"><credit-words>March of the Toys</credit-words></credit><credit page="1"><credit-words>Victor Herbert</credit-words></credit>'))).toBe('March of the Toys');
+  expect(scoreTitle(score('<credit page="1"><credit-type>composer</credit-type><credit-words>Anon.</credit-words></credit>'))).toBe('');
+  expect(scoreTitle(score(''))).toBe('');
+});
