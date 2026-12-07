@@ -1,6 +1,6 @@
 import type { Instrument } from '../music/instruments';
 import { transposePart, type TransposeResult } from '../musicxml/transpose';
-import { outOfRange, bestOctaveShift, summarizeRange, markOutOfRange } from '../musicxml/range';
+import { outOfRange, writtenNotes, bestOctaveShift, summarizeRange, markOutOfRange } from '../musicxml/range';
 import { serialize } from '../musicxml/save';
 import { staffCount, keepStaff } from '../musicxml/parts';
 import { renderScore, clearScore } from '../render/osmd';
@@ -162,7 +162,7 @@ export class TargetTab {
       if (this.staves > 1 && this.staff !== 'all' && !this.work) throw new Error('could not keep one staff');
       this.result = transposePart(this.work ?? this.src.part, { from: this.src.from, to: this.inst, octaveShift: this.octave });
       if (this.inst.range) {
-        const summary = summarizeRange(outOfRange(this.result.doc, this.inst), this.inst);
+        const summary = summarizeRange(outOfRange(this.result.doc, this.inst), this.inst, writtenNotes(this.result.doc).length);
         rangeNote = summary
           ? el('p', { className: 'warn', textContent: summary })
           : el('p', { className: 'ok', textContent: `All notes fit the usual ${this.inst.name} range (about).` });

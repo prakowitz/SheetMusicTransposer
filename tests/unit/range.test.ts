@@ -9,12 +9,39 @@ test('no range means no complaints and shift 0', async () => {
   expect(outOfRange(d, I('concert'))).toEqual([]);
   expect(bestOctaveShift(d, I('tpt'), I('concert'))).toBe(0);
 });
-test('summary names measures', () => expect(summarizeRange([{ measure: '12', name: 'G6', high: true }, { measure: '31', name: 'A6', high: true }], I('asax'))).toBe('2 notes are above the usual E♭ Alto Sax range (about), in measures 12 and 31.'));
+const item = (measure: string, high = true) => ({ measure, name: 'X', high });
+const many = (ms: string[], high = true) => ms.map(m => item(m, high));
+const sax = () => I('asax');
+
+test('summary first sentence and measures', () => {
+  expect(summarizeRange([item('12'), item('31')], sax(), 100)).toBe('2 of 100 notes are above the usual E♭ Alto Sax range (about). Measures 12, 31.');
+});
 test('summary variants', () => {
-  expect(summarizeRange([], I('asax'))).toBe('');
-  expect(summarizeRange([{ measure: '3', name: 'C2', high: false }], I('asax'))).toBe('1 note is below the usual E♭ Alto Sax range (about), in measure 3.');
-  expect(summarizeRange([{ measure: '3', name: 'C2', high: false }, { measure: '7', name: 'C8', high: true }, { measure: '12', name: 'C8', high: true }, { measure: '12', name: 'D8', high: true }], I('asax')))
-    .toBe('4 notes are outside the usual E♭ Alto Sax range (about), in measures 3, 7 and 12.');
+  expect(summarizeRange([], sax(), 50)).toBe('');
+  expect(summarizeRange([item('3', false)], sax(), 50)).toBe('1 of 50 notes is below the usual E♭ Alto Sax range (about). Measure 3.');
+  expect(summarizeRange([item('3', false), item('7'), item('12'), item('12')], sax(), 100))
+    .toBe('4 of 100 notes are outside the usual E♭ Alto Sax range (about). Measures 3, 7, 12.');
+});
+test('summary joins runs with an en dash', () => {
+  const ms = ['1','2','3','4','5','6','7','8','9','10','12','31','32','33'];
+  expect(summarizeRange(many(ms), sax(), 1000)).toContain('Measures 1–10, 12, 31–33.');
+});
+test('summary caps at 6 groups and counts measures', () => {
+  const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => String(a + i));
+  const ms = [...range(1, 10), ...range(12, 55), ...range(57, 58), ...range(60, 66), '68', ...range(70, 75), '77', ...range(79, 86)];
+  // 8 groups: first six shown; remaining 1 + 8 = 9 measures
+  expect(summarizeRange(many(ms), sax(), 100000)).toContain('Measures 1–10, 12–55, 57–58, 60–66, 68, 70–75 and 9 more.');
+});
+test('exactly 6 groups shows all', () => {
+  expect(summarizeRange(many(['1','3','5','7','9','11']), sax(), 1000)).toContain('Measures 1, 3, 5, 7, 9, 11.');
+});
+test('non-numeric measure numbers stand alone', () => {
+  expect(summarizeRange(many(['1','2','X1','3']), sax(), 1000)).toContain('Measures 1–2, X1, 3.');
+});
+test('quarter rule', () => {
+  const extra = 'This part goes far outside what a E♭ Alto Sax usually plays. Try another octave or staff, or choose a different instrument.';
+  expect(summarizeRange(many(['1','2','3','4','5']), sax(), 20)).not.toContain('far outside'); // exactly 25%
+  expect(summarizeRange(many(['1','2','3','4','5']), sax(), 19)).toContain(extra);
 });
 
 test('markOutOfRange colours only out-of-range notes, on a copy', async () => {

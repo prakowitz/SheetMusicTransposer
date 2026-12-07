@@ -61,14 +61,41 @@ export function bestOctaveShift(source: Document, from: Instrument, to: Instrume
   return bestShiftForMidi(writtenNotes(source).map(n => n.midi), from, to);
 }
 
-export function summarizeRange(list: { measure: string; name: string; high: boolean }[], inst: Instrument): string {
+/** Measure numbers as short groups: runs of consecutive numbers become "1–10"; past six groups the rest is counted. */
+function measureGroups(measures: string[]): string {
+  const groups: { text: string; count: number }[] = [];
+  let run: { start: number; end: number } | null = null;
+  const flush = () => {
+    if (!run) return;
+    groups.push({ text: run.start === run.end ? `${run.start}` : `${run.start}–${run.end}`, count: run.end - run.start + 1 });
+    run = null;
+  };
+  for (const m of measures) {
+    if (/^\d+$/.test(m)) {
+      const n = Number(m);
+      if (run && n === run.end + 1) run.end = n;
+      else { flush(); run = { start: n, end: n }; }
+    } else {
+      flush();
+      groups.push({ text: m, count: 1 });
+    }
+  }
+  flush();
+  const shown = groups.slice(0, 6).map(g => g.text).join(', ');
+  const rest = groups.slice(6).reduce((sum, g) => sum + g.count, 0);
+  return rest ? `${shown} and ${rest} more` : shown;
+}
+
+export function summarizeRange(list: { measure: string; name: string; high: boolean }[], inst: Instrument, total: number): string {
   if (!list.length) return '';
   const highs = list.filter(x => x.high).length;
   const where = highs === list.length ? 'above' : highs === 0 ? 'below' : 'outside';
   const measures = Array.from(new Set(list.map(x => x.measure)));
-  const ms = measures.length === 1
-    ? measures[0]
-    : measures.slice(0, -1).join(', ') + ' and ' + measures[measures.length - 1];
-  const subject = list.length === 1 ? '1 note is' : `${list.length} notes are`;
-  return `${subject} ${where} the usual ${inst.name} range (about), in measure${measures.length === 1 ? '' : 's'} ${ms}.`;
+  const subject = list.length === 1 ? `1 of ${total} notes is` : `${list.length} of ${total} notes are`;
+  const parts = [
+    `${subject} ${where} the usual ${inst.name} range (about).`,
+    `${measures.length === 1 ? 'Measure' : 'Measures'} ${measureGroups(measures)}.`,
+  ];
+  if (list.length * 4 > total) parts.push(`This part goes far outside what a ${inst.name} usually plays. Try another octave or staff, or choose a different instrument.`);
+  return parts.join(' ');
 }
