@@ -1,9 +1,9 @@
-import { Accidental, Annotation, Formatter, Renderer, Stave, StaveNote, Voice } from 'vexflow';
+import { Accidental, Annotation, Formatter, Renderer, Stave, StaveNote, Voice } from 'vexflow/bravura';
 import '../styles/reference.css';
 import { INSTRUMENTS, Instrument, getInstrument, partInterval } from '../music/instruments';
 import { keyName, planForKey } from '../music/keys';
-import { Pitch, describeInterval, intervalFifths, keyAlter, midi, pitchName, spellMidi } from '../music/pitch';
-import { asciiName, bestShiftForMidi, inRange, parseNotes, soundsText, transposeNotes } from '../music/notes';
+import { Pitch, describeInterval, intervalFifths, midi, pitchName, spellMidi } from '../music/pitch';
+import { asciiName, bestShiftForMidi, inRange, parseNotes, rowAccidentals, soundsText, transposeNotes } from '../music/notes';
 import { keyChart, keyChartColumns } from './keychart';
 
 // ---------- small DOM helpers (text only; nothing the user types is ever parsed as HTML)
@@ -106,9 +106,11 @@ function drawStaff(el: HTMLElement, notes: Pitch[], inst: Instrument, f: number)
       st.addClef(inst.clef).addKeySignature(spec);
       st.setContext(ctx).draw();
       if (!row.length) return;
-      const sn = row.map(n => {
+      const shown = rowAccidentals(row, f); // each row reads as one measure
+      const sn = row.map((n, i) => {
         const s = new StaveNote({ clef: inst.clef, keys: [`${LETTERS[n.step].toLowerCase()}${n.alter ? VF_ACC[n.alter] : ''}/${n.octave}`], duration: 'q', auto_stem: true });
-        if (n.alter !== keyAlter(n.step, f)) s.addModifier(new Accidental(VF_ACC[n.alter]), 0);
+        const acc = shown[i];
+        if (acc !== null) s.addModifier(new Accidental(VF_ACC[acc]), 0);
         const an = new Annotation(pitchName(n).replace(/-?\d+$/, ''));
         an.setFont('Arial', 11);
         an.setVerticalJustification(Annotation.VerticalJustify.BOTTOM);

@@ -43,3 +43,17 @@ test('soundsText', () => {
   expect(soundsText(I('tpt'))).toBe('a major 2nd lower');
   expect(soundsText(I('picc'))).toBe('an octave higher');
 });
+
+// M-8: a staff row on the reference page reads like one measure.
+import { rowAccidentals } from '../../src/music/notes';
+test('rowAccidentals: a later F after F♯ on the same row shows a natural', () => {
+  const ns = parseNotes('F#4 G4 F4').notes;
+  expect(rowAccidentals(ns, 0)).toEqual([1, null, 0]);
+});
+test('rowAccidentals: key signature notes show nothing; notes off the key always show theirs', () => {
+  expect(rowAccidentals(parseNotes('Bb4 C5 Bb4').notes, -2)).toEqual([null, null, null]);
+  expect(rowAccidentals(parseNotes('C#5 D5 C#5 C5').notes, 0)).toEqual([1, null, 1, 0]);
+  expect(rowAccidentals(parseNotes('B4 Bb4').notes, -1)).toEqual([0, -1]); // B natural in F major, then back to B♭
+  expect(rowAccidentals(parseNotes('F#4 F5').notes, 0)).toEqual([1, 0]); // same letter, other octave: a courtesy natural
+  expect(rowAccidentals(parseNotes('F4 G4 F4').notes, 0)).toEqual([null, null, null]);
+});

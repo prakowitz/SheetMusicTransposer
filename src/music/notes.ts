@@ -1,4 +1,4 @@
-import { Interval, Pitch, describeInterval, midi, parsePitch, transposePitch } from './pitch';
+import { Interval, Pitch, describeInterval, keyAlter, midi, parsePitch, transposePitch } from './pitch';
 import { planForKey } from './keys';
 import { Instrument } from './instruments';
 
@@ -55,4 +55,21 @@ export function bestShiftForMidi(ms: number[], from: Instrument, to: Instrument)
 export function soundsText(inst: Instrument): string {
   const d = describeInterval(inst.transpose);
   return d.direction === 'none' ? 'as written' : `${d.text} ${d.direction === 'up' ? 'higher' : 'lower'}`;
+}
+
+/**
+ * The accidental to draw on each note of one staff row (alter, or null for none), reading the row as
+ * one measure: a note off the key signature always shows its accidental, and a note back on the key
+ * shows one (e.g. a natural) when the same letter appeared earlier in the row with another accidental.
+ */
+export function rowAccidentals(notes: Pitch[], fifths: number): (number | null)[] {
+  const seen = new Map<number, Set<number>>(); // step → alters used so far in the row
+  return notes.map(n => {
+    const key = keyAlter(n.step, fifths);
+    const before = seen.get(n.step) ?? new Set<number>();
+    const show = n.alter !== key || [...before].some(a => a !== n.alter);
+    before.add(n.alter);
+    seen.set(n.step, before);
+    return show ? n.alter : null;
+  });
 }
