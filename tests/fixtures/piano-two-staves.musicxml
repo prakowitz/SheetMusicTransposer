@@ -21,7 +21,7 @@
         <staff-details number="1"><staff-lines>5</staff-lines></staff-details>
         <staff-details number="2"><staff-lines>5</staff-lines></staff-details>
       </attributes>
-      <direction placement="above"><direction-type><words>Moderato</words></direction-type></direction>
+      <direction placement="above"><direction-type><words>Moderato</words></direction-type><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>96</per-minute></metronome></direction-type><staff>1</staff><sound tempo="96"/></direction>
       <direction placement="below"><direction-type><dynamics><p/></dynamics></direction-type><staff>1</staff></direction>
       <direction placement="below"><direction-type><words>legato</words></direction-type><staff>2</staff></direction>
       <note>
@@ -134,6 +134,40 @@
         <pitch><step>C</step><octave>5</octave></pitch>
         <duration>2</duration><voice>1</voice><type>quarter</type><staff>1</staff>
       </note>
+    </measure>
+    <measure number="5">
+      <attributes><divisions>3</divisions></attributes>
+      <direction placement="below"><direction-type><pedal type="start"/></direction-type><staff>2</staff></direction>
+      <note>
+        <pitch><step>G</step><octave>4</octave></pitch>
+        <duration>1</duration><voice>1</voice><type>eighth</type>
+        <time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>
+        <staff>1</staff><beam number="1">begin</beam>
+        <notations><tuplet type="start" bracket="no"/><slur type="start" number="1"/></notations>
+      </note>
+      <note>
+        <pitch><step>C</step><octave>4</octave></pitch>
+        <duration>1</duration><voice>1</voice><type>eighth</type>
+        <time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>
+        <staff>2</staff><beam number="1">continue</beam>
+      </note>
+      <note>
+        <pitch><step>E</step><octave>4</octave></pitch>
+        <duration>1</duration><voice>1</voice><type>eighth</type>
+        <time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>
+        <staff>1</staff><beam number="1">end</beam>
+        <notations><tuplet type="stop"/><slur type="stop" number="1"/></notations>
+      </note>
+      <note>
+        <pitch><step>D</step><octave>5</octave></pitch>
+        <duration>6</duration><voice>1</voice><type>half</type><staff>1</staff>
+      </note>
+      <backup><duration>9</duration></backup>
+      <note>
+        <pitch><step>C</step><octave>3</octave></pitch>
+        <duration>9</duration><voice>5</voice><type>half</type><dot/><staff>2</staff>
+      </note>
+      <direction placement="below"><direction-type><pedal type="stop"/></direction-type><staff>2</staff></direction>
     </measure>
   </part>
 </score-partwise>

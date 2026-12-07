@@ -86,33 +86,124 @@ export function staffCount(part: Document): number {
 }
 
 const kid = (e: Element, tag: string): Element | undefined => Array.from(e.children).find(c => c.nodeName === tag);
+const staffOf = (e: Element): number => parseInt((kid(e, 'staff')?.textContent ?? '').trim(), 10) || 1;
+const voiceOf = (e: Element): string => (kid(e, 'voice')?.textContent ?? '').trim() || '1';
+const num = (e: Element, tag: string): number => Number((kid(e, tag)?.textContent ?? '').trim()) || 0;
+
+/** Each voice's home staff: the staff holding most of its notes in the part (a tie goes to the lower staff). */
+function homeStaves(part: Document): Map<string, number> {
+  const counts = new Map<string, Map<number, number>>();
+  for (const n of Array.from(part.getElementsByTagName('note'))) {
+    const c = counts.get(voiceOf(n)) ?? new Map<number, number>();
+    c.set(staffOf(n), (c.get(staffOf(n)) ?? 0) + 1);
+    counts.set(voiceOf(n), c);
+  }
+  const home = new Map<string, number>();
+  for (const [voice, c] of counts) {
+    const [best] = Array.from(c).sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
+    home.set(voice, best);
+  }
+  return home;
+}
+
+/** Remove a mark; drop its <notations> or <direction-type> (and then <direction>) if that leaves them empty. */
+function dropMark(e: Element): void {
+  const parent = e.parentElement;
+  e.remove();
+  if (!parent || parent.children.length > 0) return;
+  if (parent.nodeName === 'notations') parent.remove();
+  if (parent.nodeName === 'direction-type') {
+    const dir = parent.parentElement;
+    parent.remove();
+    if (dir && !kid(dir, 'direction-type')) dir.remove();
+  }
+}
 
 /**
- * A copy of the part holding only one staff, as a 1-staff part. Everything keeps its place in time:
- * a removed note leaves a <forward> of the same length so later notes stay put.
+ * Starts paired with their stops (ties by pitch, slurs by number, wedges by staff and number),
+ * in the order they appear. Unpaired marks are left out.
+ */
+function markPairs(part: Document): [Element, Element][] {
+  const pairs: [Element, Element][] = [];
+  const pairUp = (marks: Element[], key: (m: Element) => string, isStart: (m: Element) => boolean) => {
+    const open = new Map<string, Element[]>();
+    for (const m of marks) {
+      const type = m.getAttribute('type');
+      const list = open.get(key(m)) ?? [];
+      open.set(key(m), list);
+      if (isStart(m)) list.push(m);
+      else if (type === 'stop' && list.length) pairs.push([list.shift()!, m]);
+    }
+  };
+  const all = (tag: string) => Array.from(part.getElementsByTagName(tag));
+  const noteOf = (m: Element) => m.closest('note')!;
+  const pitchKey = (m: Element) => {
+    const n = noteOf(m), p = n ? kid(n, 'pitch') : undefined;
+    return p ? `${kid(p, 'step')?.textContent}${num(p, 'alter')}${kid(p, 'octave')?.textContent}` : '';
+  };
+  const started = (m: Element) => m.getAttribute('type') === 'start';
+  pairUp(all('tie'), pitchKey, started); // a tie may join two voices
+  pairUp(all('tied'), pitchKey, started);
+  pairUp(all('slur'), m => m.getAttribute('number') ?? '1', started);
+  pairUp(all('wedge'), m => `${staffOf(m.closest('direction')!)} ${m.getAttribute('number') ?? '1'}`,
+    m => m.getAttribute('type') === 'crescendo' || m.getAttribute('type') === 'diminuendo');
+  return pairs;
+}
+
+// Directions that speak for the whole part, wherever they sit.
+const PART_WIDE = ['metronome', 'rehearsal', 'segno', 'coda'];
+
+/** Whether a direction placed on another staff also belongs on the kept one. */
+function keepFromOtherStaff(d: Element, keptDynamicsAt: Set<number>, at: number): boolean {
+  const marks = Array.from(d.children).filter(c => c.nodeName === 'direction-type').flatMap(t => Array.from(t.children).map(c => c.nodeName));
+  if (marks.some(m => PART_WIDE.includes(m))) return true;
+  if (marks.includes('words') && (kid(d, 'sound')?.hasAttribute('tempo') || d.getAttribute('placement') === 'above')) return true;
+  return marks.some(m => m === 'dynamics' || m === 'wedge') && !keptDynamicsAt.has(at);
+}
+
+/**
+ * A copy of the part holding only one staff, as a 1-staff part. Everything keeps its place in time.
+ * Each voice goes with its home staff as a whole, including notes that cross to the other staff;
+ * a removed voice's note leaves a <forward> of the same length so later notes stay put.
+ * Ties, slurs and hairpins that lose their other end are dropped.
  */
 export function keepStaff(part: Document, staff: number): Document {
   const out = part.cloneNode(true) as Document;
   if (staffCount(out) < 2) return out;
-  const staffOf = (e: Element): number => parseInt((kid(e, 'staff')?.textContent ?? '').trim(), 10) || 1;
   const others = (e: Element): boolean => {
     const n = e.getAttribute('number');
     return n !== null && parseInt(n, 10) !== staff;
   };
+  const home = homeStaves(out);
+  const pairs = markPairs(out);
 
   for (const m of Array.from(out.getElementsByTagName('measure'))) {
+    // When each child happens, in the measure's time.
+    const at = new Map<Element, number>();
+    let t = 0;
+    for (const c of Array.from(m.children)) {
+      at.set(c, t + (c.nodeName === 'direction' ? num(c, 'offset') : 0));
+      if (c.nodeName === 'backup') t -= num(c, 'duration');
+      if (c.nodeName === 'forward' || (c.nodeName === 'note' && !kid(c, 'chord') && !kid(c, 'grace'))) t += num(c, 'duration');
+    }
+    const keptDynamicsAt = new Set(Array.from(m.children)
+      .filter(c => c.nodeName === 'direction' && staffOf(c) === staff && c.querySelector('direction-type > dynamics, direction-type > wedge'))
+      .map(c => at.get(c)!));
+
+    let keptVoice = true; // the current chord's head is kept; its members follow it
     for (const c of Array.from(m.children)) {
       switch (c.nodeName) {
         case 'note': {
-          if (staffOf(c) !== staff) {
-            let promoted = false;
-            if (!kid(c, 'chord') && !kid(c, 'grace')) {
-              // A chord whose head leaves: its first member on this staff becomes the new head.
-              for (let n = c.nextElementSibling; n && n.nodeName === 'note' && kid(n, 'chord'); n = n.nextElementSibling) {
-                if (staffOf(n) === staff) { kid(n, 'chord')!.remove(); promoted = true; break; }
-              }
+          if (!kid(c, 'chord')) keptVoice = home.get(voiceOf(c)) === staff;
+          if (keptVoice) {
+            const rest = kid(c, 'rest');
+            if (rest && staffOf(c) !== staff) { // placed for the other staff's clef
+              kid(rest, 'display-step')?.remove();
+              kid(rest, 'display-octave')?.remove();
             }
-            if (!promoted && !kid(c, 'chord') && !kid(c, 'grace')) {
+            kid(c, 'staff')?.remove();
+          } else {
+            if (!kid(c, 'chord') && !kid(c, 'grace')) {
               const fwd = out.createElement('forward');
               const dur = out.createElement('duration');
               dur.textContent = (kid(c, 'duration')?.textContent ?? '0').trim();
@@ -122,13 +213,22 @@ export function keepStaff(part: Document, staff: number): Document {
               m.insertBefore(fwd, c);
             }
             c.remove();
-          } else kid(c, 'staff')?.remove();
+          }
           break;
         }
         case 'forward': // another staff's forward still moves the clock, so it stays (without its staff)
           kid(c, 'staff')?.remove();
           break;
-        case 'direction':
+        case 'direction': {
+          const other = kid(c, 'staff') && staffOf(c) !== staff;
+          if (other && !keepFromOtherStaff(c, keptDynamicsAt, at.get(c)!)) { c.remove(); break; }
+          kid(c, 'staff')?.remove();
+          // A single-line part never pedals; another staff's octave lines don't apply here.
+          for (const mark of Array.from(c.querySelectorAll('direction-type > pedal, direction-type > octave-shift'))) {
+            if (mark.nodeName === 'pedal' || other) dropMark(mark);
+          }
+          break;
+        }
         case 'harmony':
         case 'figured-bass':
           if (kid(c, 'staff') && staffOf(c) !== staff) c.remove();
@@ -150,6 +250,12 @@ export function keepStaff(part: Document, staff: number): Document {
           break;
       }
     }
+  }
+
+  for (const [a, b] of pairs) {
+    const lost = (e: Element) => !out.contains(e);
+    if (lost(a) && !lost(b)) dropMark(b);
+    else if (lost(b) && !lost(a)) dropMark(a);
   }
   return out;
 }
