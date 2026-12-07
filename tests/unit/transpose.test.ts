@@ -31,7 +31,7 @@ test('input is not mutated', async () => {
 test('mid-piece key change respells only that section', async () => {
   const r = transposePart(await load('key-change.musicxml'), { from: I('flute'), to: I('asax'), octaveShift: 0 });
   expect(keys(r.doc)).toEqual([0, -5]); // C major, then D♭ major (not C♯)
-  expect(r.respelledKeys).toEqual([{ measure: '5', written: 'C♯ major', shown: 'D♭ major' }]);
+  expect(r.respelledKeys).toEqual([{ measure: '5', written: 'C♯ major', shown: 'D♭ major', named: true }]);
   expect(notesInMeasure(r.doc, '6')).toContain('F5'); // G♯4 concert → E♯5, respelled F5 in D♭ major
   expect(notesInMeasure(r.doc, '1')).toEqual(['C5', 'E5', 'F5', 'A5']); // E♭ section: up a major 6th
   expect(notesInMeasure(r.doc, '5')).toEqual(['D♭5', 'E♭5', 'F5', 'G♭5']); // E F♯ G♯ A in D♭ spelling
@@ -169,13 +169,20 @@ test('a numbered key applies to its staff only', async () => {
   const r = transposePart(d, { from: I('flute'), to: I('asax'), octaveShift: 0 });
   expect(keys(r.doc)).toEqual([3, -5]);
   expect(notes(r.doc)).toEqual(['A5', 'D♭5']);
-  expect(r.respelledKeys).toEqual([{ measure: '1', written: 'C♯ major', shown: 'D♭ major' }]);
+  expect(r.respelledKeys).toEqual([{ measure: '1', written: '7 sharps', shown: '5 flats', named: false }]);
 });
 
 test('minor mode is named as minor', async () => {
   const d = inline('<key><fifths>4</fifths><mode>minor</mode></key>', n('E', 4));
   const r = transposePart(d, fluteToAlto);
-  expect(r.respelledKeys).toEqual([{ measure: '1', written: 'A♯ minor', shown: 'B♭ minor' }]);
+  expect(r.respelledKeys).toEqual([{ measure: '1', written: 'A♯ minor', shown: 'B♭ minor', named: true }]);
+});
+
+test('a key without a mode is described by its sharps and flats, not named major', () => {
+  const up = transposePart(inline('<key><fifths>5</fifths></key>', n('C', 5)), toClarinet);
+  expect(up.respelledKeys).toEqual([{ measure: '1', written: '7 sharps', shown: '5 flats', named: false }]);
+  const down = transposePart(inline('<key><fifths>-6</fifths></key>', n('C', 5)), { from: I('cl'), to: I('flute'), octaveShift: 0 });
+  expect(down.respelledKeys).toEqual([{ measure: '1', written: '8 flats', shown: '4 sharps', named: false }]);
 });
 
 test('part abbreviation and instrument name come from the target', async () => {
@@ -297,7 +304,7 @@ test('6 sharps with double sharps becomes 6 flats when that needs fewer double a
   expect(keys(r.doc)).toEqual([-6]); // E♭ minor, not D♯ minor
   expect(alters(r.doc).every(a => Math.abs(a) < 2)).toBe(true);
   expect(sounding(r.doc)).toEqual(sounding(src).map(m => m + 2));
-  expect(r.respelledKeys).toEqual([{ measure: '1', written: 'D♯ minor', shown: 'E♭ minor' }]);
+  expect(r.respelledKeys).toEqual([{ measure: '1', written: 'D♯ minor', shown: 'E♭ minor', named: true }]);
 });
 
 test('6 sharps with no double accidentals either way stays as it is', () => {
@@ -313,4 +320,24 @@ test('only the key region that lands on 6 sharps is switched', () => {
   ]), toClarinet);
   expect(keys(r.doc)).toEqual([2, -6]);
   expect(r.respelledKeys.map(k => k.measure)).toEqual(['2']);
+});
+
+test('numbered keys landing on 6 sharps together choose one spelling for every staff', () => {
+  // Concert 4 sharps → clarinet 6 sharps on both staves; only staff 1 has notes that need double sharps.
+  const src = inline('<staves>2</staves><key number="1"><fifths>4</fifths></key><key number="2"><fifths>4</fifths></key>',
+    n('B', 4, '<staff>1</staff>').replace('<step>B</step>', '<step>B</step><alter>1</alter>')
+      + n('F', 4, '<staff>1</staff>').replace('<step>F</step>', '<step>F</step><alter>2</alter>')
+      + '<backup><duration>8</duration></backup>' + n('E', 3, '<staff>2</staff>') + n('B', 2, '<staff>2</staff>'));
+  const r = transposePart(src, toClarinet);
+  expect(keys(r.doc)).toEqual([-6, -6]);
+  expect(sounding(r.doc)).toEqual(sounding(src).map(m => m + 2));
+  expect(r.respelledKeys).toEqual([{ measure: '1', written: '6 sharps', shown: '6 flats', named: false }]);
+});
+
+test('a concert-pitch target keeps the composer\'s 6-sharp or 6-flat key', () => {
+  const src = keyedPart([[-6, 'major', [['B', -2, 4], ['E', -2, 4]]]]);
+  const r = transposePart(src, { from: I('concert'), to: I('concert'), octaveShift: 0 });
+  expect(keys(r.doc)).toEqual([-6]);
+  expect(r.respelledKeys).toEqual([]);
+  expect(sounding(r.doc)).toEqual(sounding(src));
 });

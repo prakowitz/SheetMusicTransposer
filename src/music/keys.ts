@@ -25,3 +25,10 @@ export function keyName(fifths: number, mode: 'major' | 'minor' = 'major'): stri
   const f = mode === 'minor' ? fifths + 3 : fifths; // a minor key's tonic is its relative major's 6th
   return `${STEPS[mod(4 * f, 7)]}${SYM[Math.floor((f + 1) / 7)] ?? '?'} ${mode}`;
 }
+
+/** "6 sharps", "1 flat": a key signature described without naming its key. */
+export function keyCount(fifths: number): string {
+  if (fifths === 0) return 'no sharps or flats';
+  const n = Math.abs(fifths);
+  return `${n} ${fifths > 0 ? 'sharp' : 'flat'}${n === 1 ? '' : 's'}`;
+}

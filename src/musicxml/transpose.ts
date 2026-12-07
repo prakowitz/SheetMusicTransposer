@@ -1,12 +1,13 @@
 import { Interval, Pitch, transposePitch, intervalFifths, midi, spellMidi } from '../music/pitch';
-import { planForKey, keyName, sixAlternative } from '../music/keys';
+import { planForKey, keyName, keyCount, sixAlternative } from '../music/keys';
 import { Instrument, partInterval } from '../music/instruments';
 import { respellAccidentals } from './accidentals';
 
 export interface TransposeOptions { from: Instrument; to: Instrument; octaveShift: number }
 export interface TransposeResult {
   doc: Document;
-  respelledKeys: { measure: string; written: string; shown: string }[];
+  /** Keys written the other way round. With `named`, written/shown are key names ("D♭ major"); else counts ("5 flats"). */
+  respelledKeys: { measure: string; written: string; shown: string; named: boolean }[];
   warnings: string[];
 }
 
@@ -228,31 +229,41 @@ export function transposePart(part: Document, o: TransposeOptions): TransposeRes
       };
       for (const el of Array.from(measure.children)) {
         if (el.nodeName === 'attributes') {
+          const plans = new Map<Element, Plan>();
           for (const key of kids(el, 'key')) {
             const fifthsEl = kid(key, 'fifths');
             if (!fifthsEl) {
               warnings.push(`Measure ${mNum}: unusual key signature left as written — check this part.`);
               continue;
             }
+            plans.set(key, planForKey(iv, parseInt((fifthsEl.textContent ?? '0').trim(), 10) || 0));
+          }
+          // At exactly 6 sharps or flats either spelling is a real key: use the one with fewer double accidentals,
+          // decided once for all the keys here that land on it so the staves agree. A concert-pitch part keeps the composer's.
+          for (const six of [6, -6]) {
+            const landing = Array.from(plans).filter(([, p]) => p.fifths === six);
+            if (!landing.length || o.to.id === 'concert') continue;
+            const doubles = (alt: boolean) => landing.reduce((sum, [key, p]) => sum + doubleAccidentalsInRegion(partEl, key, alt ? sixAlternative(p)! : p), 0);
+            if (doubles(true) < doubles(false)) for (const [key, p] of landing) plans.set(key, sixAlternative(p)!);
+          }
+          for (const [key, plan] of plans) {
+            const fifthsEl = kid(key, 'fifths')!;
             const fifths = parseInt((fifthsEl.textContent ?? '0').trim(), 10) || 0;
             const n = key.getAttribute('number');
             const prevShown = n ? planFor(n).fifths : defaultPlan.fifths;
-            let plan = planForKey(iv, fifths);
-            // At exactly 6 sharps or flats either spelling is a real key: use the one with fewer double accidentals.
-            const other = sixAlternative(plan);
-            if (other && doubleAccidentalsInRegion(partEl, key, other) < doubleAccidentalsInRegion(partEl, key, plan)) plan = other;
             if (n) staffPlans.set(n, plan);
             else { defaultPlan = plan; staffPlans.clear(); }
             fifthsEl.textContent = String(plan.fifths);
             const cancel = kid(key, 'cancel');
             if (cancel) cancel.textContent = String(prevShown);
             if (plan.respelled) {
-              const mode = kidText(key, 'mode') === 'minor' ? 'minor' : 'major';
-              respelledKeys.push({
-                measure: mNum,
-                written: keyName(fifths + intervalFifths(iv), mode),
-                shown: keyName(plan.fifths, mode),
-              });
+              const modeText = kidText(key, 'mode');
+              const mode = modeText === 'minor' ? 'minor' : 'major';
+              const written = fifths + intervalFifths(iv);
+              const entry = modeText
+                ? { measure: mNum, written: keyName(written, mode), shown: keyName(plan.fifths, mode), named: true }
+                : { measure: mNum, written: keyCount(written), shown: keyCount(plan.fifths), named: false };
+              if (!respelledKeys.some(k => k.measure === entry.measure && k.written === entry.written && k.shown === entry.shown)) respelledKeys.push(entry);
             }
           }
           for (const t of kids(el, 'transpose')) {

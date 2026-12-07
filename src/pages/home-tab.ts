@@ -162,7 +162,7 @@ export class TargetTab {
       if (this.staves > 1 && this.staff !== 'all' && !this.work) throw new Error('could not keep one staff');
       this.result = transposePart(this.work ?? this.src.part, { from: this.src.from, to: this.inst, octaveShift: this.octave });
       if (this.inst.range) {
-        const summary = summarizeRange(outOfRange(this.result.doc, this.inst), this.inst, writtenNotes(this.result.doc).length);
+        const summary = summarizeRange(outOfRange(this.result.doc, this.inst), this.inst, writtenNotes(this.result.doc).length, this.staves > 1);
         rangeNote = summary
           ? el('p', { className: 'warn', textContent: summary })
           : el('p', { className: 'ok', textContent: `All notes fit the usual ${this.inst.name} range (about).` });
@@ -181,7 +181,7 @@ export class TargetTab {
     for (const k of this.result.respelledKeys) {
       this.notes.append(el('p', {
         className: 'note',
-        textContent: `Measure ${k.measure}: written in ${k.shown} instead of ${k.written}, which sounds the same and is easier to read.`,
+        textContent: `Measure ${k.measure}: written ${k.named ? 'in' : 'with'} ${k.shown} instead of ${k.written}, which sounds the same and is easier to read.`,
       }));
     }
     for (const w of this.result.warnings) this.notes.append(el('p', { className: 'warn', textContent: w }));

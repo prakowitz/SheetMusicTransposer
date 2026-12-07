@@ -86,7 +86,8 @@ function measureGroups(measures: string[]): string {
   return rest ? `${shown} and ${rest} more` : shown;
 }
 
-export function summarizeRange(list: { measure: string; name: string; high: boolean }[], inst: Instrument, total: number): string {
+/** `staffChoice`: the part offers a Staff choice, so another staff is worth suggesting. */
+export function summarizeRange(list: { measure: string; name: string; high: boolean }[], inst: Instrument, total: number, staffChoice = false): string {
   if (!list.length) return '';
   const highs = list.filter(x => x.high).length;
   const where = highs === list.length ? 'above' : highs === 0 ? 'below' : 'outside';
@@ -96,6 +97,6 @@ export function summarizeRange(list: { measure: string; name: string; high: bool
     `${subject} ${where} the usual ${inst.name} range (about).`,
     `${measures.length === 1 ? 'Measure' : 'Measures'} ${measureGroups(measures)}.`,
   ];
-  if (list.length * 4 > total) parts.push(`This part goes far outside the usual ${inst.name} range. Try another octave or staff, or choose a different instrument.`);
+  if (list.length * 4 > total) parts.push(`This part goes far outside the usual ${inst.name} range. Try another octave${staffChoice ? ' or staff' : ''}, or choose a different instrument.`);
   return parts.join(' ');
 }

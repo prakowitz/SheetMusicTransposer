@@ -105,3 +105,28 @@ test('a one-staff part shows no Staff choice', async () => {
   expect(staffSelect(t)).toBeUndefined();
   expect(t.panel.textContent).not.toContain('Staff');
 });
+
+const concertPart = (key: string, notesXml: string) => new DOMParser().parseFromString(`<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+  <part id="P1"><measure number="1"><attributes><divisions>1</divisions>${key}<clef><sign>G</sign><line>2</line></clef></attributes>${notesXml}</measure></part>
+</score-partwise>`, 'application/xml');
+const quarter = (step: string, octave: number) => `<note><pitch><step>${step}</step><octave>${octave}</octave></pitch><duration>1</duration><type>quarter</type></note>`;
+
+test('the key-respelling notice names the key only when the file gives its mode', async () => {
+  const t = new TargetTab(I('cl'));
+  t.setSource({ part: concertPart('<key><fifths>5</fifths></key>', quarter('B', 4)), from: I('concert') });
+  expect(t.panel.textContent).toContain('Measure 1: written with 5 flats instead of 7 sharps, which sounds the same and is easier to read.');
+  t.setSource({ part: concertPart('<key><fifths>5</fifths><mode>major</mode></key>', quarter('B', 4)), from: I('concert') });
+  expect(t.panel.textContent).toContain('Measure 1: written in D♭ major instead of C♯ major, which sounds the same and is easier to read.');
+});
+
+test('the far-outside hint suggests another staff only when a Staff choice is shown', async () => {
+  const high = Array.from({ length: 8 }, () => quarter('C', 7)).join('');
+  const one = new TargetTab(I('tuba'));
+  one.setSource({ part: concertPart('<key><fifths>0</fifths></key>', high), from: I('concert') });
+  expect(one.panel.textContent).toContain('Try another octave, or choose a different instrument.');
+  const two = new TargetTab(I('tuba'));
+  const piano = concertPart('<key><fifths>0</fifths></key><staves>2</staves>', high.replaceAll('</type>', '</type><staff>1</staff>'));
+  two.setSource({ part: piano, from: I('concert') });
+  expect(two.panel.textContent).toContain('Try another octave or staff, or choose a different instrument.');
+});
