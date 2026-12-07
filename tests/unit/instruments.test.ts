@@ -119,3 +119,10 @@ test('keyboard percussion and concert drums are not concert pitch', () => {
   expect(detectInstrument('Concert Bass Drum', null)?.id).not.toBe('concert');
   for (const n of ['Concert Pitch', 'C Score']) expect(detectInstrument(n, null)?.id, n).toBe('concert');
 });
+
+test('mallet instruments named with "keyboard" are not concert pitch; keyboards and pianoforte are', () => {
+  for (const n of ['Bells/Keyboard', 'Keyboard (Bells)', 'Mallet Keyboard', 'Keyboard Glockenspiel', 'Xylophone/Keyboard', 'Vibraphone (Keyboard)', 'Marimba Keyboard'])
+    expect(detectInstrument(n, null)?.id, n).not.toBe('concert');
+  expect(detectInstrument('Bells/Keyboard', null)?.id).toBe('bells');
+  for (const n of ['Keyboards', 'Pianoforte']) expect(detectInstrument(n, null)?.id, n).toBe('concert');
+});
