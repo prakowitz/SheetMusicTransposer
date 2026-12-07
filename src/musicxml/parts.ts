@@ -78,3 +78,71 @@ export function scoreTitle(doc: Document): string {
   const pieces = Array.from(credit.children).filter(c => c.nodeName === 'credit-words').map(c => c.textContent ?? '');
   return pieces.join('').replace(/\s+/g, ' ').trim();
 }
+
+/** How many staves the part has (its <staves> value, 1 when absent). */
+export function staffCount(part: Document): number {
+  const n = parseInt((part.getElementsByTagName('staves')[0]?.textContent ?? '').trim(), 10);
+  return n > 1 ? n : 1;
+}
+
+const kid = (e: Element, tag: string): Element | undefined => Array.from(e.children).find(c => c.nodeName === tag);
+
+/**
+ * A copy of the part holding only one staff, as a 1-staff part. Everything keeps its place in time:
+ * a removed note leaves a <forward> of the same length so later notes stay put.
+ */
+export function keepStaff(part: Document, staff: number): Document {
+  const out = part.cloneNode(true) as Document;
+  if (staffCount(out) < 2) return out;
+  const staffOf = (e: Element): number => parseInt((kid(e, 'staff')?.textContent ?? '').trim(), 10) || 1;
+  const others = (e: Element): boolean => {
+    const n = e.getAttribute('number');
+    return n !== null && parseInt(n, 10) !== staff;
+  };
+
+  for (const m of Array.from(out.getElementsByTagName('measure'))) {
+    for (const c of Array.from(m.children)) {
+      switch (c.nodeName) {
+        case 'note': {
+          if (staffOf(c) !== staff) {
+            if (!kid(c, 'chord') && !kid(c, 'grace')) {
+              const fwd = out.createElement('forward');
+              const dur = out.createElement('duration');
+              dur.textContent = (kid(c, 'duration')?.textContent ?? '0').trim();
+              fwd.appendChild(dur);
+              const voice = kid(c, 'voice');
+              if (voice) fwd.appendChild(voice.cloneNode(true));
+              m.insertBefore(fwd, c);
+            }
+            c.remove();
+          } else kid(c, 'staff')?.remove();
+          break;
+        }
+        case 'forward': // another staff's forward still moves the clock, so it stays (without its staff)
+          kid(c, 'staff')?.remove();
+          break;
+        case 'direction':
+        case 'harmony':
+        case 'figured-bass':
+          if (kid(c, 'staff') && staffOf(c) !== staff) c.remove();
+          else kid(c, 'staff')?.remove();
+          break;
+        case 'attributes':
+          for (const a of Array.from(c.children)) {
+            if (a.nodeName === 'staves' || a.nodeName === 'part-symbol') a.remove();
+            else if (others(a)) a.remove();
+            else a.removeAttribute('number');
+          }
+          break;
+        case 'print':
+          for (const a of Array.from(c.children)) {
+            if (a.nodeName !== 'staff-layout') continue;
+            if (others(a)) a.remove();
+            else a.removeAttribute('number');
+          }
+          break;
+      }
+    }
+  }
+  return out;
+}

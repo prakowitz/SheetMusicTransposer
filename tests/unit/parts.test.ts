@@ -1,7 +1,7 @@
 import { test, expect } from 'vitest';
 import fs from 'node:fs';
 import { loadMusicXml } from '../../src/musicxml/load';
-import { listParts, extractPart } from '../../src/musicxml/parts';
+import { listParts, extractPart, staffCount, keepStaff } from '../../src/musicxml/parts';
 
 const load = async (f: string) => {
   const b = fs.readFileSync(new URL('../fixtures/' + f, import.meta.url));
@@ -61,4 +61,80 @@ test('scoreTitle joins a title credit that is split into several pieces', () => 
   expect(scoreTitle(score('<credit page="1"><credit-type>title</credit-type><credit-words>Sonate No. 14, </credit-words><credit-words>Moonlight</credit-words></credit>'))).toBe('Sonate No. 14, Moonlight');
   expect(scoreTitle(score('<credit page="1"><credit-words>Two </credit-words><credit-words> parts</credit-words></credit>'))).toBe('Two parts');
   expect(scoreTitle(score('<work><work-title>Ode</work-title></work><credit><credit-words>A</credit-words><credit-words>B</credit-words></credit>'))).toBe('Ode');
+});
+
+const kid = (e: Element, tag: string) => Array.from(e.children).find(c => c.nodeName === tag);
+const num = (e: Element, tag: string) => Number(kid(e, tag)?.textContent ?? 0);
+
+/** Per measure: each pitched note as "pitch@onset", and the measure's length (time cursor at the end). */
+function timeline(doc: Document, staff?: number) {
+  return Array.from(doc.querySelectorAll('measure')).map(m => {
+    let t = 0, last = 0, maxT = 0;
+    const out: string[] = [];
+    for (const c of Array.from(m.children)) {
+      if (c.nodeName === 'backup') t -= num(c, 'duration');
+      else if (c.nodeName === 'forward') t += num(c, 'duration');
+      else if (c.nodeName === 'note') {
+        const chord = !!kid(c, 'chord'), grace = !!kid(c, 'grace');
+        const at = chord ? last : t;
+        if (!chord) last = t;
+        const p = kid(c, 'pitch');
+        const st = num(c, 'staff') || 1;
+        if (p && (staff === undefined || st === staff)) {
+          out.push(`${kid(p, 'step')!.textContent}${kid(p, 'octave')!.textContent}@${at}`);
+        }
+        if (!chord && !grace) t += num(c, 'duration');
+      }
+      maxT = Math.max(maxT, t);
+    }
+    return { notes: out, end: t, maxT };
+  });
+}
+
+test('staffCount reads <staves>, defaulting to 1', async () => {
+  expect(staffCount(await load('piano-two-staves.musicxml'))).toBe(2);
+  expect(staffCount(await load('trumpet-ode.musicxml'))).toBe(1);
+});
+
+for (const staff of [1, 2]) {
+  test(`keepStaff(${staff}) keeps one staff with the same timing`, async () => {
+    const src = await load('piano-two-staves.musicxml');
+    const before = new XMLSerializer().serializeToString(src);
+    const out = keepStaff(src, staff);
+    expect(new XMLSerializer().serializeToString(src)).toBe(before); // source untouched
+    expect(out).not.toBe(src);
+    expect(staffCount(out)).toBe(1);
+    expect(out.querySelector('staves')).toBeNull();
+    expect(out.querySelector('part-symbol')).toBeNull();
+    expect(out.querySelector('note > staff, direction > staff, forward > staff')).toBeNull();
+    const clefs = Array.from(out.querySelectorAll('clef'));
+    expect(clefs).toHaveLength(1);
+    expect(clefs[0].hasAttribute('number')).toBe(false);
+    expect(clefs[0].querySelector('sign')!.textContent).toBe(staff === 1 ? 'G' : 'F');
+    expect(out.querySelectorAll('key')).toHaveLength(1);
+    expect(out.querySelectorAll('staff-details')).toHaveLength(1);
+    expect(out.querySelector('[number]:not(measure)')).toBeNull();
+    const a = timeline(src, staff), b = timeline(out);
+    expect(b.map(x => x.notes)).toEqual(a.map(x => x.notes));
+    const full = timeline(src);
+    expect(b.map(x => x.end)).toEqual(full.map(x => x.end));
+    expect(b.map(x => x.maxT)).toEqual(full.map(x => x.maxT));
+    const dirs = Array.from(out.querySelectorAll('direction')).map(d => d.textContent!.trim());
+    expect(dirs.some(d => d.includes('Moderato'))).toBe(true); // no <staff>: kept
+    expect(dirs.some(d => d.includes('legato'))).toBe(staff === 2);
+    expect(out.querySelectorAll('direction dynamics').length).toBe(staff === 1 ? 1 : 0);
+  });
+}
+
+test('keepStaff(2) includes the cross-staff note and keeps ties', async () => {
+  const out = keepStaff(await load('piano-two-staves.musicxml'), 2);
+  expect(timeline(out)[1].notes).toContain('E4@1');
+  expect(out.querySelectorAll('tie')).toHaveLength(2);
+});
+
+test('keepStaff on a 1-staff part returns an equal copy', async () => {
+  const src = await load('trumpet-ode.musicxml');
+  const out = keepStaff(src, 1);
+  expect(out).not.toBe(src);
+  expect(new XMLSerializer().serializeToString(out)).toBe(new XMLSerializer().serializeToString(src));
 });

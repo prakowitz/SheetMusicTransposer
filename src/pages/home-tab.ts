@@ -2,6 +2,7 @@ import type { Instrument } from '../music/instruments';
 import { transposePart, type TransposeResult } from '../musicxml/transpose';
 import { outOfRange, bestOctaveShift, summarizeRange, markOutOfRange } from '../musicxml/range';
 import { serialize } from '../musicxml/save';
+import { staffCount, keepStaff } from '../musicxml/parts';
 import { renderScore, clearScore } from '../render/osmd';
 
 export const DRAW_FAIL = "We couldn't draw this part. The file may use something we don't support yet.";
@@ -13,6 +14,10 @@ const OCTAVES: [number, string][] = [
   [1, '1 octave higher'],
   [2, '2 octaves higher'],
 ];
+
+/** Which staff of a multi-staff source this tab keeps: 1-based, or 'all'. */
+type StaffChoice = number | 'all';
+const ALL_STAVES_BY_DEFAULT = ['concert', 'marimba'];
 
 export interface TabSource { part: Document; from: Instrument }
 
@@ -28,6 +33,12 @@ export class TargetTab {
   readonly panel: HTMLElement;
   result: TransposeResult | null = null;
   octave = 0;
+  staff: StaffChoice = 1;
+  private work: Document | null = null; // the source part with only the chosen staff
+  private staves = 1;
+  private readonly staffSel: HTMLSelectElement;
+  private readonly staffLabel: HTMLLabelElement;
+  private readonly row: HTMLElement;
   private src: TabSource | null = null;
   private xml: string | null = null;
   private previewXml: string | null = null; // `xml` with out-of-range notes coloured, for the screen only
@@ -52,6 +63,14 @@ export class TargetTab {
     this.panel.setAttribute('aria-labelledby', this.tab.id);
 
     const row = el('div', { className: 'row' });
+    this.row = row;
+    this.staffSel = el('select', { id: `${id}-staff` });
+    this.staffLabel = el('label', { htmlFor: this.staffSel.id, textContent: 'Staff' });
+    this.staffSel.addEventListener('change', () => {
+      this.staff = this.staffSel.value === 'all' ? 'all' : Number(this.staffSel.value);
+      this.refit();
+      this.update();
+    });
     this.octaveSel = el('select', { id: `${id}-oct` });
     row.append(el('label', { htmlFor: this.octaveSel.id, textContent: 'Octave' }), this.octaveSel);
     this.octaveSel.addEventListener('change', () => {
@@ -80,12 +99,42 @@ export class TargetTab {
   /** New source part or source instrument (null: not chosen yet). Resets the octave to the best fit. */
   setSource(src: TabSource | null): void {
     this.src = src;
+    this.staves = 1;
+    try {
+      if (src) this.staves = staffCount(src.part);
+    } catch { /* treat as a single staff */ }
+    this.staff = this.staves > 1 && !ALL_STAVES_BY_DEFAULT.includes(this.inst.id) ? 1 : 'all';
+    this.fillStaves();
+    this.refit();
+    this.update();
+  }
+
+  /** Rebuild the working part for the chosen staff and reset the octave to its best fit. */
+  private refit(): void {
+    const src = this.src;
+    this.work = null;
     this.octave = 0;
     try {
-      if (src) this.octave = bestOctaveShift(src.part, src.from, this.inst);
+      if (src) this.work = this.staves > 1 && this.staff !== 'all' ? keepStaff(src.part, this.staff) : src.part;
+    } catch {
+      this.work = null; // update() reports that the part can't be rewritten
+    }
+    try {
+      if (src && this.work) this.octave = bestOctaveShift(this.work, src.from, this.inst);
     } catch { /* no best guess: keep the usual octave */ }
     this.fillOctaves(src ? this.octave : null);
-    this.update();
+  }
+
+  private fillStaves(): void {
+    this.staffLabel.remove();
+    this.staffSel.remove();
+    if (this.staves < 2) return;
+    const opts: [string, string][] = this.staves === 2
+      ? [['1', 'Upper staff (right hand)'], ['2', 'Lower staff (left hand)'], ['all', 'Both staves']]
+      : [...Array.from({ length: this.staves }, (_, i): [string, string] => [String(i + 1), `Staff ${i + 1}`]), ['all', 'All staves']];
+    this.staffSel.replaceChildren(...opts.map(([value, textContent]) => el('option', { value, textContent })));
+    this.staffSel.value = String(this.staff);
+    this.row.prepend(this.staffLabel, this.staffSel);
   }
 
   select(on: boolean): void {
@@ -110,7 +159,8 @@ export class TargetTab {
     }
     let rangeNote: HTMLElement | null = null;
     try {
-      this.result = transposePart(this.src.part, { from: this.src.from, to: this.inst, octaveShift: this.octave });
+      if (this.staves > 1 && this.staff !== 'all' && !this.work) throw new Error('could not keep one staff');
+      this.result = transposePart(this.work ?? this.src.part, { from: this.src.from, to: this.inst, octaveShift: this.octave });
       if (this.inst.range) {
         const summary = summarizeRange(outOfRange(this.result.doc, this.inst), this.inst);
         rangeNote = summary

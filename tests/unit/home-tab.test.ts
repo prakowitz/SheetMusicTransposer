@@ -47,3 +47,61 @@ test('a failing best-octave guess falls back to the usual octave', async () => {
   expect(t.octave).toBe(0);
   expect(t.output).toContain('<score-partwise');
 });
+
+const staffSelect = (t: InstanceType<typeof TargetTab>) =>
+  Array.from(t.panel.querySelectorAll('select')).find(s => s.id.endsWith('-staff')) as HTMLSelectElement | undefined;
+const labels = (s: HTMLSelectElement) => Array.from(s.options).map(o => o.textContent);
+
+test('a two-staff part offers a Staff choice, upper staff first for a flute', async () => {
+  const t = new TargetTab(I('flute'));
+  t.setSource({ part: await load('piano-two-staves.musicxml'), from: I('concert') });
+  const sel = staffSelect(t)!;
+  expect(t.panel.querySelector(`label[for="${sel.id}"]`)?.textContent).toBe('Staff');
+  expect(labels(sel)).toEqual(['Upper staff (right hand)', 'Lower staff (left hand)', 'Both staves']);
+  expect(sel.value).toBe('1');
+  expect(t.output).not.toContain('<staves>');
+  // The Staff select comes before Octave.
+  const row = t.panel.querySelector('.row')!;
+  expect(row.querySelector('select')).toBe(sel);
+});
+
+test('changing the staff redoes the output and the best octave', async () => {
+  const t = new TargetTab(I('flute'));
+  t.setSource({ part: await load('piano-two-staves.musicxml'), from: I('concert') });
+  const upper = t.output;
+  const upperOct = t.octave;
+  const sel = staffSelect(t)!;
+  sel.value = '2';
+  sel.dispatchEvent(new Event('change'));
+  expect(t.output).not.toBe(upper);
+  expect(t.output).not.toContain('<staves>');
+  expect(t.octave).not.toBe(upperOct); // bass notes need a different octave than the treble ones
+  const octSel = Array.from(t.panel.querySelectorAll('select')).find(s => s.id.endsWith('-oct')) as HTMLSelectElement;
+  expect(octSel.value).toBe(String(t.octave));
+  expect(Array.from(octSel.options).filter(o => o.textContent!.includes('(best fit)'))).toHaveLength(1);
+  sel.value = 'all';
+  sel.dispatchEvent(new Event('change'));
+  expect(t.output).toContain('<staves>2</staves>');
+});
+
+test('concert pitch and marimba default to all staves; 3 staves are named by number', async () => {
+  const part = await load('piano-two-staves.musicxml');
+  for (const id of ['concert', 'marimba']) {
+    const t = new TargetTab(I(id));
+    t.setSource({ part, from: I('concert') });
+    expect(staffSelect(t)!.value).toBe('all');
+    expect(t.output).toContain('<staves>2</staves>');
+  }
+  const three = part.cloneNode(true) as Document;
+  three.querySelector('staves')!.textContent = '3';
+  const t = new TargetTab(I('flute'));
+  t.setSource({ part: three, from: I('concert') });
+  expect(labels(staffSelect(t)!)).toEqual(['Staff 1', 'Staff 2', 'Staff 3', 'All staves']);
+});
+
+test('a one-staff part shows no Staff choice', async () => {
+  const t = new TargetTab(I('asax'));
+  t.setSource({ part: await load('trumpet-ode.musicxml'), from: I('tpt') });
+  expect(staffSelect(t)).toBeUndefined();
+  expect(t.panel.textContent).not.toContain('Staff');
+});

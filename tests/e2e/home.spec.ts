@@ -276,3 +276,30 @@ test('range, warnings and drawing status are announced politely', async ({ page 
   await expect(live).toContainText('All notes fit the usual E♭ Alto Sax range (about).');
   await expect(live.locator('.drawing')).toHaveCount(1);
 });
+
+test('piano part: choose a staff', async ({ page }) => {
+  await page.goto('/');
+  await page.setInputFiles('input[type=file]', `${FIX}/piano-two-staves.musicxml`);
+  await expect(page.getByLabel('Written for')).toHaveValue('concert');
+  await openTargets(page);
+  await page.getByRole('checkbox', { name: 'Flute', exact: true }).check();
+  await page.getByRole('checkbox', { name: 'Concert pitch (C score, piano)', exact: true }).check();
+
+  await page.getByRole('tab', { name: 'Flute' }).click();
+  const flute = page.getByRole('tabpanel', { name: 'Flute' });
+  await expect(flute.getByLabel('Staff')).toHaveValue('1');
+  await expect(flute.getByLabel('Staff').locator('option')).toHaveText(['Upper staff (right hand)', 'Lower staff (left hand)', 'Both staves']);
+  await expect(flute.locator('.sheet svg')).toBeVisible();
+  const download = async () => {
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download this part' }).click()]);
+    return fs.readFileSync((await dl.path())!, 'utf8');
+  };
+  expect(await download()).not.toContain('<staves>');
+
+  await flute.getByLabel('Staff').selectOption('all');
+  await expect(flute.locator('.sheet svg')).toBeVisible();
+  expect(await download()).toContain('<staves>2</staves>');
+
+  await page.getByRole('tab', { name: 'Concert pitch (C score, piano)' }).click();
+  await expect(page.getByRole('tabpanel', { name: 'Concert pitch (C score, piano)' }).getByLabel('Staff')).toHaveValue('all');
+});
