@@ -113,3 +113,9 @@ test('piano and other keyboards are concert pitch', () => {
   expect(bad.mismatch).toBe(true);
   expect(bad.instrument?.id).toBe('cl'); // the file's own transposition wins
 });
+
+test('keyboard percussion and concert drums are not concert pitch', () => {
+  expect(detectInstrument('Keyboard Percussion', null)?.id).not.toBe('concert');
+  expect(detectInstrument('Concert Bass Drum', null)?.id).not.toBe('concert');
+  for (const n of ['Concert Pitch', 'C Score']) expect(detectInstrument(n, null)?.id, n).toBe('concert');
+});
