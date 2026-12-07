@@ -105,7 +105,14 @@ export function keepStaff(part: Document, staff: number): Document {
       switch (c.nodeName) {
         case 'note': {
           if (staffOf(c) !== staff) {
+            let promoted = false;
             if (!kid(c, 'chord') && !kid(c, 'grace')) {
+              // A chord whose head leaves: its first member on this staff becomes the new head.
+              for (let n = c.nextElementSibling; n && n.nodeName === 'note' && kid(n, 'chord'); n = n.nextElementSibling) {
+                if (staffOf(n) === staff) { kid(n, 'chord')!.remove(); promoted = true; break; }
+              }
+            }
+            if (!promoted && !kid(c, 'chord') && !kid(c, 'grace')) {
               const fwd = out.createElement('forward');
               const dur = out.createElement('duration');
               dur.textContent = (kid(c, 'duration')?.textContent ?? '0').trim();
