@@ -96,6 +96,6 @@ export function summarizeRange(list: { measure: string; name: string; high: bool
     `${subject} ${where} the usual ${inst.name} range (about).`,
     `${measures.length === 1 ? 'Measure' : 'Measures'} ${measureGroups(measures)}.`,
   ];
-  if (list.length * 4 > total) parts.push(`This part goes far outside what a ${inst.name} usually plays. Try another octave or staff, or choose a different instrument.`);
+  if (list.length * 4 > total) parts.push(`This part goes far outside the usual ${inst.name} range. Try another octave or staff, or choose a different instrument.`);
   return parts.join(' ');
 }

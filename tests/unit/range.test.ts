@@ -39,7 +39,7 @@ test('non-numeric measure numbers stand alone', () => {
   expect(summarizeRange(many(['1','2','X1','3']), sax(), 1000)).toContain('Measures 1–2, X1, 3.');
 });
 test('quarter rule', () => {
-  const extra = 'This part goes far outside what a E♭ Alto Sax usually plays. Try another octave or staff, or choose a different instrument.';
+  const extra = 'This part goes far outside the usual E♭ Alto Sax range. Try another octave or staff, or choose a different instrument.';
   expect(summarizeRange(many(['1','2','3','4','5']), sax(), 20)).not.toContain('far outside'); // exactly 25%
   expect(summarizeRange(many(['1','2','3','4','5']), sax(), 19)).toContain(extra);
 });
