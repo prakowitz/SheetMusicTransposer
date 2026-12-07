@@ -78,10 +78,19 @@ test('a trumpet part for tuba or string bass is in bass clef', () => {
   expect(clefs(transposePart(clefPart('Trumpet', ['G2']), { from: I('tpt'), to: I('timp'), octaveShift: 0 }).doc)).toEqual(['F4']);
 });
 
-test('trombone, bassoon and euphonium targets keep treble clef too', () => {
-  for (const id of ['tbn', 'bsn', 'euph', 'marimba']) {
-    expect(clefs(transposePart(clefPart('Flute', ['G2']), { from: I('flute'), to: I(id), octaveShift: 0 }).doc), id).toEqual(['G2']);
+test('trombone, euphonium and bassoon targets lose treble clef; concert and marimba keep it', () => {
+  const two = ['G2', 'G2'];
+  for (const id of ['tbn', 'euph', 'bsn']) {
+    expect(clefs(transposePart(clefPart('Flute', two), { from: I('flute'), to: I(id), octaveShift: 0 }).doc), id).toEqual(['F4', 'F4']);
   }
+  for (const id of ['concert', 'marimba']) {
+    expect(clefs(transposePart(clefPart('Flute', two), { from: I('flute'), to: I(id), octaveShift: 0 }).doc), id).toEqual(two);
+  }
+  // F and C (tenor) clefs stay as written.
+  expect(clefs(transposePart(clefPart('Trombone', ['F4', 'C4']), { from: I('tbn'), to: I('euph'), octaveShift: 0 }).doc)).toEqual(['F4', 'C4']);
+  // A rest placed for the old treble clef loses its display position.
+  const rest = '<note><rest><display-step>B</display-step><display-octave>4</display-octave></rest><duration>0</duration></note>';
+  expect(transposePart(clefPart('Flute', ['G2'], rest), { from: I('flute'), to: I('tbn'), octaveShift: 0 }).doc.querySelector('display-step')).toBeNull();
 });
 
 test('a treble-clef part already in treble keeps its rest positions; a changed clef drops them', () => {
@@ -267,4 +276,41 @@ test('an ornament accidental is left as written, with a warning', () => {
   const r = transposePart(d, opts);
   expect(r.warnings).toEqual(['Measure 2: ornament accidental left as written — check it.']);
   expect(text(r.doc, 'accidental-mark')).toBe('sharp');
+});
+
+/** A concert-pitch part: each measure is [fifths-or-null, mode, [step, alter, octave][]]; notes are whole-ish quarters. */
+const keyedPart = (ms: [number | null, string, [string, number, number][]][]) => parse(`<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+  <part id="P1">${ms.map(([f, mode, ns], i) => `<measure number="${i + 1}"><attributes>${i === 0 ? '<divisions>1</divisions>' : ''}${f === null ? '' : `<key><fifths>${f}</fifths><mode>${mode}</mode></key>`}${i === 0 ? '<clef><sign>G</sign><line>2</line></clef>' : ''}</attributes>
+    ${ns.map(([s, a, o]) => `<note><pitch><step>${s}</step>${a ? `<alter>${a}</alter>` : ''}<octave>${o}</octave></pitch><duration>1</duration></note>`).join('')}</measure>`).join('')}</part>
+</score-partwise>`);
+const toClarinet: TransposeOptions = { from: I('concert'), to: I('cl'), octaveShift: 0 };
+const alters = (d: Document) => Array.from(d.querySelectorAll('pitch > alter')).map(a => Number(a.textContent));
+const sounding = (d: Document) => Array.from(d.querySelectorAll('note > pitch')).map(p => {
+  const t = (tag: string) => p.querySelector(tag)?.textContent ?? '0';
+  return 12 * (Number(t('octave')) + 1) + [0, 2, 4, 5, 7, 9, 11]['CDEFGAB'.indexOf(t('step'))] + Number(t('alter'));
+});
+
+test('6 sharps with double sharps becomes 6 flats when that needs fewer double accidentals', () => {
+  const src = keyedPart([[4, 'minor', [['C', 1, 4], ['B', 1, 4], ['F', 2, 4], ['E', 0, 4]]]]);
+  const r = transposePart(src, toClarinet);
+  expect(keys(r.doc)).toEqual([-6]); // E♭ minor, not D♯ minor
+  expect(alters(r.doc).every(a => Math.abs(a) < 2)).toBe(true);
+  expect(sounding(r.doc)).toEqual(sounding(src).map(m => m + 2));
+  expect(r.respelledKeys).toEqual([{ measure: '1', written: 'D♯ minor', shown: 'E♭ minor' }]);
+});
+
+test('6 sharps with no double accidentals either way stays as it is', () => {
+  const r = transposePart(keyedPart([[4, 'major', [['C', 1, 4], ['E', 0, 4], ['G', 1, 4]]]]), toClarinet);
+  expect(keys(r.doc)).toEqual([6]);
+  expect(r.respelledKeys).toEqual([]);
+});
+
+test('only the key region that lands on 6 sharps is switched', () => {
+  const r = transposePart(keyedPart([
+    [0, 'major', [['C', 0, 4], ['D', 0, 4]]],
+    [4, 'minor', [['B', 1, 4], ['F', 2, 4]]],
+  ]), toClarinet);
+  expect(keys(r.doc)).toEqual([2, -6]);
+  expect(r.respelledKeys.map(k => k.measure)).toEqual(['2']);
 });

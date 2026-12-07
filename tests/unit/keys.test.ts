@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { planForKey, keyName } from '../../src/music/keys';
+import { planForKey, keyName, sixAlternative } from '../../src/music/keys';
 
 test('concert E to alto sax respells C# major to Db major', () => {
   expect(planForKey({ steps: 5, semis: 9 }, 4)).toEqual({ interval: { steps: 6, semis: 9 }, fifths: -5, respelled: true });
@@ -23,4 +23,10 @@ test('keyName past seven sharps or flats (theoretical keys)', () => {
   expect(keyName(7)).toBe('C♯ major');
   expect(keyName(-7)).toBe('C♭ major');
   expect(keyName(9, 'minor')).toBe('B♯ minor');
+});
+
+test('sixAlternative flips exactly 6 sharps/flats by one diatonic step, and nothing else', () => {
+  expect(sixAlternative({ interval: { steps: 1, semis: 2 }, fifths: 6 })).toEqual({ interval: { steps: 2, semis: 2 }, fifths: -6, respelled: true });
+  expect(sixAlternative({ interval: { steps: 1, semis: 2 }, fifths: -6 })).toEqual({ interval: { steps: 0, semis: 2 }, fifths: 6, respelled: true });
+  expect(sixAlternative({ interval: { steps: 1, semis: 2 }, fifths: 5 })).toBeNull();
 });

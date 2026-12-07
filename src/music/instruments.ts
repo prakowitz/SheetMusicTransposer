@@ -14,7 +14,7 @@ export interface Instrument {
 // Order matters for name detection: most specific patterns first
 // (contrabass clarinet before bass clarinet before clarinet, baritone sax before baritone).
 export const INSTRUMENTS: Instrument[] = [
-  { id: 'concert', name: 'Concert pitch (C score, piano)', clef: 'treble', transpose: { steps: 0, semis: 0 }, range: null, match: [] },
+  { id: 'concert', name: 'Concert pitch (C score, piano)', clef: 'treble', transpose: { steps: 0, semis: 0 }, range: null, match: [/\bpiano\b|\bpno\b|keyboard|organ|harpsichord|\bc\s+score|concert\s+(pitch|score)/i] },
   { id: 'picc', name: 'Piccolo', clef: 'treble', transpose: { steps: 7, semis: 12 }, range: { low: 62, high: 96 }, match: [/^(?!.*\b(trumpet|tpt|trp)\b).*picc/i] },
   { id: 'flute', name: 'Flute', clef: 'treble', transpose: { steps: 0, semis: 0 }, range: { low: 60, high: 93 }, match: [/^(?!.*\b(alto|bass|contra-?\s*bass|contra-?\s*alto)\s*(flute|fl\b)).*(flute|\bfl\b)/i] },
   { id: 'oboe', name: 'Oboe', clef: 'treble', transpose: { steps: 0, semis: 0 }, range: { low: 58, high: 89 }, match: [/oboe|\bob\b/i] },

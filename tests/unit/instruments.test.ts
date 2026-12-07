@@ -103,3 +103,13 @@ test('detectInstrumentWithReason flags a name and transposition that disagree', 
   expect(detectInstrumentWithReason('Clarinet in A', BB).mismatch).toBe(true);
   expect(detectInstrumentWithReason('Trumpet in C', { steps: 0, semis: 0 }).mismatch).toBe(false);
 });
+
+test('piano and other keyboards are concert pitch', () => {
+  for (const n of ['Piano', 'Pno.', 'Piano 1', 'Keyboard', 'Organ', 'Harpsichord', 'C Score']) {
+    expect(detectInstrument(n, null)?.id, n).toBe('concert');
+    expect(detectInstrument(n, { steps: 0, semis: 0 })?.id, n).toBe('concert');
+  }
+  const bad = detectInstrumentWithReason('Piano', BB);
+  expect(bad.mismatch).toBe(true);
+  expect(bad.instrument?.id).toBe('cl'); // the file's own transposition wins
+});

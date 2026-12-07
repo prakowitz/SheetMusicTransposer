@@ -9,6 +9,13 @@ export function planForKey(iv: Interval, fifths: number): { interval: Interval; 
   return { interval: { steps, semis: iv.semis }, fifths: f, respelled };
 }
 
+/** The same key spelled the other way round at exactly 6 sharps or flats (F♯ ↔ G♭); same sounding pitch. Null elsewhere. */
+export function sixAlternative(plan: { interval: Interval; fifths: number }): { interval: Interval; fifths: number; respelled: true } | null {
+  if (Math.abs(plan.fifths) !== 6) return null;
+  const up = plan.fifths > 0;
+  return { interval: { steps: plan.interval.steps + (up ? 1 : -1), semis: plan.interval.semis }, fifths: up ? -6 : 6, respelled: true };
+}
+
 const STEPS = 'CDEFGAB';
 const SYM: Record<number, string> = { [-2]: '𝄫', [-1]: '♭', 0: '', 1: '♯', 2: '𝄪' };
 const mod = (a: number, n: number) => ((a % n) + n) % n;

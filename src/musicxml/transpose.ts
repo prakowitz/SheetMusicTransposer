@@ -1,5 +1,5 @@
 import { Interval, Pitch, transposePitch, intervalFifths, midi, spellMidi } from '../music/pitch';
-import { planForKey, keyName } from '../music/keys';
+import { planForKey, keyName, sixAlternative } from '../music/keys';
 import { Instrument, partInterval } from '../music/instruments';
 import { respellAccidentals } from './accidentals';
 
@@ -129,6 +129,33 @@ function insertTranspose(part: Element, iv: Interval): void {
   attrs.insertBefore(t, before ?? null);
 }
 
+/**
+ * How many notes would need a double sharp or flat under `plan`, from this <key> until the next
+ * <key> that applies to the same staff (a key without a staff number applies to every staff).
+ */
+function doubleAccidentalsInRegion(partEl: Element, keyEl: Element, plan: Plan): number {
+  const all = Array.from(partEl.querySelectorAll('attributes > key, measure > note'));
+  const n = keyEl.getAttribute('number');
+  const ended = new Set<string>(); // staves taken over by their own later key
+  let count = 0;
+  for (const el of all.slice(all.indexOf(keyEl) + 1)) {
+    if (el.nodeName === 'key') {
+      const m = el.getAttribute('number');
+      if (!m || m === n) break;
+      if (!n) ended.add(m);
+      continue;
+    }
+    const staff = kidText(el, 'staff') ?? '1';
+    const pitch = kid(el, 'pitch');
+    if (!pitch || ended.has(staff) || (n && staff !== n)) continue;
+    const step = STEPS.indexOf((kidText(pitch, 'step') ?? '').toUpperCase());
+    if (step < 0) continue;
+    const moved = transposeSafely({ step, alter: Number(kidText(pitch, 'alter') ?? 0) || 0, octave: parseInt(kidText(pitch, 'octave') ?? '4', 10) }, plan, () => {});
+    if (moved && Math.abs(moved.alter) === 2) count++;
+  }
+  return count;
+}
+
 const PITCHED_CLEF_SIGNS = ['G', 'F', 'C'];
 
 /**
@@ -136,8 +163,8 @@ const PITCHED_CLEF_SIGNS = ['G', 'F', 'C'];
  * 'bass': treble clefs become bass. 'any': clefs stay as written (instruments that read several clefs).
  */
 type ClefRule = 'treble' | 'bass' | 'any';
-const READS_SEVERAL_CLEFS = ['bsn', 'tbn', 'euph', 'concert', 'marimba'];
-const BASS_ONLY = ['tuba', 'sbass', 'timp'];
+const READS_SEVERAL_CLEFS = ['concert', 'marimba'];
+const BASS_ONLY = ['bsn', 'tbn', 'euph', 'tuba', 'sbass', 'timp'];
 function clefRuleFor(to: Instrument): ClefRule {
   if (READS_SEVERAL_CLEFS.includes(to.id)) return 'any';
   if (BASS_ONLY.includes(to.id)) return 'bass';
@@ -210,7 +237,10 @@ export function transposePart(part: Document, o: TransposeOptions): TransposeRes
             const fifths = parseInt((fifthsEl.textContent ?? '0').trim(), 10) || 0;
             const n = key.getAttribute('number');
             const prevShown = n ? planFor(n).fifths : defaultPlan.fifths;
-            const plan = planForKey(iv, fifths);
+            let plan = planForKey(iv, fifths);
+            // At exactly 6 sharps or flats either spelling is a real key: use the one with fewer double accidentals.
+            const other = sixAlternative(plan);
+            if (other && doubleAccidentalsInRegion(partEl, key, other) < doubleAccidentalsInRegion(partEl, key, plan)) plan = other;
             if (n) staffPlans.set(n, plan);
             else { defaultPlan = plan; staffPlans.clear(); }
             fifthsEl.textContent = String(plan.fifths);

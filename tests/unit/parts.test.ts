@@ -56,3 +56,9 @@ test('scoreTitle: work title, then movement title, then the title credit, then t
   expect(scoreTitle(score('<credit page="1"><credit-type>composer</credit-type><credit-words>Anon.</credit-words></credit>'))).toBe('');
   expect(scoreTitle(score(''))).toBe('');
 });
+
+test('scoreTitle joins a title credit that is split into several pieces', () => {
+  expect(scoreTitle(score('<credit page="1"><credit-type>title</credit-type><credit-words>Sonate No. 14, </credit-words><credit-words>Moonlight</credit-words></credit>'))).toBe('Sonate No. 14, Moonlight');
+  expect(scoreTitle(score('<credit page="1"><credit-words>Two </credit-words><credit-words> parts</credit-words></credit>'))).toBe('Two parts');
+  expect(scoreTitle(score('<work><work-title>Ode</work-title></work><credit><credit-words>A</credit-words><credit-words>B</credit-words></credit>'))).toBe('Ode');
+});

@@ -74,5 +74,7 @@ export function scoreTitle(doc: Document): string {
   const credit = typed
     ? credits.find(c => Array.from(c.children).some(x => x.nodeName === 'credit-type' && (x.textContent ?? '').trim() === 'title'))
     : credits.find(c => childText(c, 'credit-words'));
-  return credit ? (childText(credit, 'credit-words') ?? '').replace(/\s+/g, ' ').trim() : '';
+  if (!credit) return '';
+  const pieces = Array.from(credit.children).filter(c => c.nodeName === 'credit-words').map(c => c.textContent ?? '');
+  return pieces.join('').replace(/\s+/g, ' ').trim();
 }
