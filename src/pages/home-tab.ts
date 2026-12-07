@@ -1,6 +1,6 @@
 import type { Instrument } from '../music/instruments';
 import { transposePart, type TransposeResult } from '../musicxml/transpose';
-import { outOfRange, bestOctaveShift, summarizeRange } from '../musicxml/range';
+import { outOfRange, bestOctaveShift, summarizeRange, markOutOfRange } from '../musicxml/range';
 import { serialize } from '../musicxml/save';
 import { renderScore, clearScore } from '../render/osmd';
 
@@ -30,6 +30,7 @@ export class TargetTab {
   octave = 0;
   private src: TabSource | null = null;
   private xml: string | null = null;
+  private previewXml: string | null = null; // `xml` with out-of-range notes coloured, for the screen only
   private readonly octaveSel: HTMLSelectElement;
   private readonly notes: HTMLElement;
   private readonly status: HTMLElement;
@@ -97,6 +98,7 @@ export class TargetTab {
     this.notes.replaceChildren();
     this.result = null;
     this.xml = null;
+    this.previewXml = null;
     this.octaveSel.disabled = !this.src;
     if (!this.src) {
       this.notes.append(el('p', { textContent: 'Choose what the part is written for (above), then the new part appears here.' }));
@@ -112,10 +114,12 @@ export class TargetTab {
           : el('p', { className: 'ok', textContent: `All notes fit the usual ${this.inst.name} range (about).` });
       }
       this.xml = serialize(this.result.doc);
+      this.previewXml = serialize(markOutOfRange(this.result.doc, this.inst));
     } catch {
       // Without a finished part and range check, offer nothing rather than a part we can't vouch for.
       this.result = null;
       this.xml = null;
+      this.previewXml = null;
       this.notes.append(alert(REWRITE_FAIL));
       return;
     }
@@ -135,13 +139,13 @@ export class TargetTab {
     if (this.rendering) return; // the loop below picks up the newest gen
     this.rendering = true;
     try {
-      while (this.drawnGen !== this.gen && this.xml && this.selected) {
+      while (this.drawnGen !== this.gen && this.previewXml && this.selected) {
         const gen = this.gen;
         this.drawnGen = gen;
         this.status.hidden = false;
         let failed = false;
         try {
-          await renderScore(this.sheet, this.xml);
+          await renderScore(this.sheet, this.previewXml);
         } catch {
           failed = true;
         }
@@ -169,6 +173,7 @@ export class TargetTab {
   destroy(): void {
     this.gen++;
     this.xml = null;
+    this.previewXml = null;
     clearScore(this.sheet);
     this.tab.remove();
     this.panel.remove();

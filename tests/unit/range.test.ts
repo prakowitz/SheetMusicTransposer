@@ -16,3 +16,18 @@ test('summary variants', () => {
   expect(summarizeRange([{ measure: '3', name: 'C2', high: false }, { measure: '7', name: 'C8', high: true }, { measure: '12', name: 'C8', high: true }, { measure: '12', name: 'D8', high: true }], I('asax')))
     .toBe('4 notes are outside the usual E♭ Alto Sax range (about), in measures 3, 7 and 12.');
 });
+
+test('markOutOfRange colours only out-of-range notes, on a copy', async () => {
+  const { markOutOfRange, RANGE_COLOR } = await import('../../src/musicxml/range');
+  const d = alto(await load('trumpet-ode.musicxml'));
+  const before = new XMLSerializer().serializeToString(d);
+  const tuba = markOutOfRange(d, I('tuba')); // a trumpet tune written for alto sits far above the tuba
+  expect(new XMLSerializer().serializeToString(d)).toBe(before);
+  const pitched = Array.from(tuba.querySelectorAll('note')).filter(n => n.querySelector('pitch'));
+  const coloured = pitched.filter(n => n.getAttribute('color') === RANGE_COLOR);
+  expect(RANGE_COLOR).toBe('#C4122F');
+  expect(coloured.length).toBe(outOfRange(d, I('tuba')).length);
+  expect(coloured.length).toBeGreaterThan(0);
+  expect(markOutOfRange(d, I('asax')).querySelector('note[color]')).toBeNull();
+  expect(tuba.querySelector('note:not(:has(pitch))[color]')).toBeNull();
+});

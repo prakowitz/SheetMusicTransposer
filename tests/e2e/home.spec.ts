@@ -247,3 +247,20 @@ test('a part name that disagrees with its transposition is pointed out', async (
   await expect(page.getByLabel('Written for')).toHaveValue('tpt');
   await expect(page.locator('#from-note')).not.toContainText("don't agree");
 });
+
+test('out-of-range notes are red in the preview, but not in the download', async ({ page }) => {
+  await page.goto('/');
+  await page.setInputFiles('input[type=file]', `${FIX}/trumpet-ode.musicxml`);
+  await openTargets(page);
+  await page.getByRole('checkbox', { name: 'E♭ Alto Sax', exact: true }).check();
+  const panel = page.getByRole('tabpanel', { name: 'E♭ Alto Sax' });
+  await expect(panel.locator('.sheet svg')).toBeVisible();
+  await expect(panel.locator('.sheet [fill="#C4122F"], .sheet [stroke="#C4122F"]')).toHaveCount(0);
+  await panel.getByLabel('Octave').selectOption('2');
+  await expect(panel.locator('.warn')).toContainText('above the usual');
+  await expect(panel.locator('.sheet svg')).toBeVisible();
+  const RED = ':is([fill="#C4122F"], [stroke="#C4122F"])';
+  await expect(panel.locator(`.sheet .vf-notehead${RED}, .sheet .vf-notehead ${RED}`).first()).toBeAttached();
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download this part' }).click()]);
+  expect(fs.readFileSync(await dl.path(), 'utf8')).not.toContain('C4122F');
+});
