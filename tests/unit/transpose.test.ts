@@ -229,10 +229,10 @@ test('chord notes and grace notes are transposed', async () => {
   expect(notes(transposePart(d, opts).doc)).toEqual(['A5', 'G5', 'B5']);
 });
 
-test('stems are removed so the renderer picks the direction for the new pitches', () => {
+test('stems keep the source directions (OSMD automatic stems are worse on high notes)', () => {
   const d = inline('<key><fifths>0</fifths></key>', n('C', 5, '<stem>down</stem>') + n('E', 4, '<stem>up</stem>'));
   const r = transposePart(d, opts);
-  expect(r.doc.querySelector('stem')).toBeNull();
+  expect(Array.from(r.doc.querySelectorAll('stem')).map(s => s.textContent)).toEqual(['down', 'up']);
   expect(notes(r.doc)).toEqual(['G5', 'B4']);
 });
 

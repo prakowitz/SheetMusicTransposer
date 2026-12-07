@@ -236,7 +236,6 @@ export function transposePart(part: Document, o: TransposeOptions): TransposeRes
         } else if (el.nodeName === 'note') {
           const pitch = kid(el, 'pitch');
           if (pitch) movePitchElements(pitch, 'step', 'alter', 'octave', planFor(staffOf(el)), quarterTone('note'));
-          kid(el, 'stem')?.remove(); // the new pitches may want the other direction; let the renderer choose
           if (kids(el, 'notations').some(n => n.getElementsByTagName('accidental-mark').length > 0)) {
             // A trill or turn's accidental depends on the note above or below in the new key: not rewritten.
             const w = `Measure ${mNum}: ornament accidental left as written — check it.`;
