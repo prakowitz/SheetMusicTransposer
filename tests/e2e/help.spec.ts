@@ -21,3 +21,12 @@ test('home error links reach help', async ({ page }) => {
   await page.getByRole('alert').getByRole('link', { name: /Exporting MusicXML/ }).click();
   await expect(page).toHaveURL(/help\.html#export$/);
 });
+
+test('PDF advice says where each converter runs', async ({ page }) => {
+  await page.goto('/help.html');
+  const pdf = page.locator('#pdf ~ ol').first();
+  await expect(pdf).toContainText("This sends your PDF to MuseScore's website and may need a free MuseScore account.");
+  await expect(pdf.getByRole('link', { name: 'MuseScore' })).toHaveAttribute('href', 'https://musescore.org/en/download');
+  await expect(pdf).toContainText('runs on your own computer, so the file stays with you');
+  await expect(page.locator('#concert ~ p').filter({ hasText: 'can play the same tune together' })).toHaveCount(1);
+});
