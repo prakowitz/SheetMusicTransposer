@@ -1,0 +1,31 @@
+{
+  "name": "band-transposer",
+  "version": "1.0.0",
+  "description": "A free website that rewrites band sheet music for other instruments, all in your browser.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "test": "vitest run",
+    "e2e": "playwright test --trace off"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^26.6.11",
+    "jsdom": "^31.0.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@fontsource/instrument-sans": "^5.3.1",
+    "@fontsource/instrument-serif": "^5.3.1",
+    "jszip": "^3.10.2",
+    "opensheetmusicdisplay": "^3.0.0",
+    "vexflow": "4.2.3"
+  },
+  "private": true,
+  "type": "module"
+}
