@@ -3,7 +3,6 @@ import fs from 'node:fs';
 import JSZip from 'jszip';
 
 const FIX = 'tests/fixtures';
-const SDD = '.superpowers/sdd/2026-12-06-band-transposer-stage1';
 
 /** Upload the trumpet part and tick alto + horn (opening the family group first on narrow screens). */
 async function trumpetToAltoAndHorn(page: Page): Promise<void> {
@@ -73,7 +72,7 @@ test('print all lays out two parts on separate pages', async ({ page }, info) =>
   await expect(page.locator('main')).toBeHidden();
   const pdf = await page.pdf({ format: 'Letter' });
   expect(pdf.length).toBeGreaterThan(10_000);
-  if (info.project.name === 'chromium') fs.writeFileSync(`${SDD}/task-9-print.pdf`, pdf);
+  if (info.project.name === 'chromium') fs.writeFileSync(info.outputPath('print.pdf'), pdf); // for a look by hand
 });
 
 test('print this part prints only the selected part', async ({ page }) => {

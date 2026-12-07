@@ -36,9 +36,11 @@ Put MusicXML files exported from real programs (MuseScore, Finale, Sibelius, Dor
 
 ## Deploy (GitHub Pages)
 
-`.github/workflows/deploy.yml` runs `npm ci`, `npm test` and `npm run build` on every push to `main`, then publishes `dist/`. CI does not run the e2e tests (there is no browser there).
+`.github/workflows/deploy.yml` runs `npm ci`, `npm test` and `npm run build` on every push to `master`, then publishes `dist/`. Publishing waits only for the unit tests and the build.
 
-To turn it on once: in the GitHub repository go to Settings → Pages → Source and choose **GitHub Actions**. The next push to `main` publishes the site.
+`.github/workflows/ci.yml` runs on every push and pull request: the unit tests and build in one job, and the browser tests (`npx playwright install --with-deps chromium`, then `npm run e2e`) in another. The browser tests are their own check, so a flaky browser run never blocks publishing.
+
+To turn publishing on once: in the GitHub repository go to Settings → Pages → Source and choose **GitHub Actions**. The next push to `master` publishes the site.
 
 ## Folder layout
 
